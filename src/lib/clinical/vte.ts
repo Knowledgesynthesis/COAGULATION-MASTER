@@ -201,6 +201,167 @@ export function apsScore(picks: Record<string, number>, entry: boolean) {
   return { clinical, lab, classified: entry && clinical >= 3 && lab >= 3 };
 }
 
+
+/* ───────── Treatment plan engine (ASH 2020 duration; US labels for doses; ASH 2021/ASCO 2023 cancer; ASH 2018 pregnancy and paediatrics) */
+export type Site = 'proximal' | 'pe' | 'distal' | 'svt';
+export type Provoke = 'transient' | 'persistent' | 'unprovoked';
+export type Drug = 'apixaban' | 'rivaroxaban' | 'edoxaban' | 'dabigatran' | 'warfarin' | 'lmwh';
+export const DRUG_NAME: Record<Drug, string> = { apixaban: 'Apixaban', rivaroxaban: 'Rivaroxaban', edoxaban: 'Edoxaban', dabigatran: 'Dabigatran', warfarin: 'Warfarin (LMWH overlap)', lmwh: 'LMWH (enoxaparin)' };
+export interface PlanIn { site: Site; severeDistal: boolean; provoke: Provoke; bleedHigh: boolean; cancer: boolean; aps3: boolean; mechValve: boolean; pregnant: boolean; crcl: number; weight: number; reduced: boolean }
+export interface Phase { from: number; to: number; dose: string; kind: 'lead' | 'parenteral' | 'primary' | 'extended' }
+export const INDEF = 10000;
+
+/** Which drugs the labels and guidelines allow for this patient, with the reason for each exclusion. */
+export function allowedDrugs(p: PlanIn): { ok: Drug[]; why: string[] } {
+  const why: string[] = [];
+  let ok: Drug[] = ['apixaban', 'rivaroxaban', 'edoxaban', 'dabigatran', 'warfarin', 'lmwh'];
+  if (p.pregnant) { why.push('Pregnancy: LMWH over UFH; DOACs and warfarin are avoided in pregnancy (ASH 2018).'); return { ok: ['lmwh'], why }; }
+  if (p.aps3) { why.push('Triple-positive APS: DOACs not recommended (labels, EULAR 2019, TRAPS); use warfarin INR 2-3.'); ok = ['warfarin']; }
+  if (p.mechValve) { why.push('Mechanical heart valve: dabigatran contraindicated (RE-ALIGN); warfarin is the anticoagulant.'); ok = ['warfarin']; }
+  if (p.crcl <= 30 && ok.includes('dabigatran')) { why.push('CrCl ≤30 mL/min: no dabigatran dosing in the label.'); ok = ok.filter((d) => d !== 'dabigatran'); }
+  if (p.crcl < 15 && ok.includes('rivaroxaban')) { why.push('CrCl <15 mL/min: avoid rivaroxaban.'); ok = ok.filter((d) => d !== 'rivaroxaban'); }
+  if (p.cancer && !p.aps3 && !p.mechValve) { why.push('Active cancer: apixaban, edoxaban or rivaroxaban (ASH 2021: DOAC over LMWH) or LMWH; caution with Xa inhibitors in GI and GU cancers (ASCO 2023).'); ok = ok.filter((d) => d !== 'dabigatran' && d !== 'warfarin'); }
+  return { ok, why };
+}
+
+/** Duration in days of primary treatment and whether to extend. */
+export function duration(p: PlanIn): { primary: number; extend: boolean; text: string } {
+  if (p.site === 'svt') return { primary: 45, extend: false, text: 'Superficial thrombosis ≥5 cm: fondaparinux 2.5 mg daily for 45 days.' };
+  if (p.site === 'distal' && !p.severeDistal) return { primary: 0, extend: false, text: 'Isolated distal DVT without severe symptoms or extension risk: serial ultrasound over 2 weeks; anticoagulate only if it extends.' };
+  if (p.pregnant) return { primary: 90, extend: false, text: 'Therapeutic LMWH for the rest of pregnancy and postpartum; warfarin or LMWH while breastfeeding.' };
+  if (p.cancer) return { primary: 180, extend: !p.bleedHigh, text: p.bleedHigh ? 'At least 6 months; reassess bleeding risk before continuing.' : 'At least 6 months, then continue while the cancer is active or treated (ASH 2021, ASCO 2023).' };
+  if (p.provoke === 'transient') return { primary: 90, extend: false, text: 'Provoked by a transient risk factor: stop after primary treatment (3 months).' };
+  if (p.bleedHigh) return { primary: 90, extend: false, text: `${p.provoke === 'unprovoked' ? 'Unprovoked' : 'Persistent risk factor'}, but high bleeding risk: stop after 3-6 months of primary treatment and review.` };
+  return { primary: 90, extend: true, text: `${p.provoke === 'unprovoked' ? 'Unprovoked VTE' : 'Chronic persistent risk factor'}: indefinite anticoagulation suggested (ASH 2020), reviewed at least yearly.` };
+}
+
+/** Dose phases on a day axis for the chosen drug. */
+export function phases(p: PlanIn, drug: Drug): Phase[] {
+  const d = duration(p);
+  if (p.site === 'svt') return [{ from: 0, to: 45, dose: 'Fondaparinux 2.5 mg SC daily', kind: 'primary' }];
+  if (d.primary === 0) return [];
+  const end = d.extend ? INDEF : d.primary;
+  const after6 = (full: string, red: string): Phase[] => (d.extend ? [{ from: 180, to: INDEF, dose: p.reduced ? red : full, kind: 'extended' }] : []);
+  const mainEnd = d.extend ? 180 : d.primary;
+  const lmwhDose = p.crcl < 30 ? 'Enoxaparin 1 mg/kg SC daily (CrCl <30)' : 'Enoxaparin 1 mg/kg SC q12h';
+  switch (drug) {
+    case 'apixaban': return [{ from: 0, to: 7, dose: '10 mg bid', kind: 'lead' }, { from: 7, to: mainEnd, dose: '5 mg bid', kind: 'primary' }, ...after6('5 mg bid', '2.5 mg bid')];
+    case 'rivaroxaban': return [{ from: 0, to: 21, dose: '15 mg bid', kind: 'lead' }, { from: 21, to: mainEnd, dose: '20 mg daily with food', kind: 'primary' }, ...after6('20 mg daily', '10 mg daily')];
+    case 'edoxaban': { const dose = p.crcl < 15 ? '30 mg daily is labelled only down to CrCl 15' : p.crcl <= 50 || p.weight <= 60 ? '30 mg daily (CrCl 15-50 or ≤60 kg)' : '60 mg daily'; return [{ from: 0, to: 5, dose: 'LMWH or UFH 5-10 days', kind: 'parenteral' }, { from: 5, to: end, dose, kind: d.extend ? 'extended' : 'primary' }]; }
+    case 'dabigatran': return [{ from: 0, to: 5, dose: 'LMWH or UFH 5-10 days', kind: 'parenteral' }, { from: 5, to: end, dose: '150 mg bid', kind: d.extend ? 'extended' : 'primary' }];
+    case 'warfarin': return [{ from: 0, to: 5, dose: 'LMWH + warfarin ≥5 days, until INR ≥2', kind: 'parenteral' }, { from: 5, to: end, dose: 'Warfarin, INR 2.0-3.0', kind: d.extend ? 'extended' : 'primary' }];
+    default: return [{ from: 0, to: end, dose: p.pregnant ? 'Therapeutic LMWH, weight-based' : lmwhDose, kind: d.extend ? 'extended' : 'primary' }];
+  }
+}
+
+/** Piecewise day → 0..1 position for a compressed timeline: 0, 1 wk, 3 wk, 3 mo, 6 mo, 1 y, indefinite. */
+export const DAY_KNOTS: [number, number][] = [[0, 0], [7, 0.09], [21, 0.2], [45, 0.3], [90, 0.44], [180, 0.62], [365, 0.82], [INDEF, 1]];
+export function dayPos(day: number): number {
+  const d = Math.max(0, Math.min(INDEF, Number.isFinite(day) ? day : 0));
+  for (let i = 1; i < DAY_KNOTS.length; i++) {
+    const [d0, x0] = DAY_KNOTS[i - 1]; const [d1, x1] = DAY_KNOTS[i];
+    if (d <= d1) return x0 + ((d - d0) / (d1 - d0)) * (x1 - x0);
+  }
+  return 1;
+}
+
+
+/* ───────── Thrombophilia testing: test × clinical state (BSH 2022, Khider 2022, Favaloro 2022) */
+export type TState = 'acute' | 'heparin' | 'vka' | 'antiXa' | 'dabi' | 'preg' | 'estrogen';
+export type TVerdict = 'valid' | 'falseLow' | 'falseHigh' | 'unreliable' | 'defer' | 'nolisted';
+export const T_STATES: { id: TState; label: string }[] = [
+  { id: 'acute', label: 'Acute thrombosis (<3 mo)' }, { id: 'heparin', label: 'UFH / LMWH' }, { id: 'vka', label: 'Warfarin (VKA)' },
+  { id: 'antiXa', label: 'Apixaban, rivaroxaban, edoxaban' }, { id: 'dabi', label: 'Dabigatran' }, { id: 'preg', label: 'Pregnancy / postpartum' }, { id: 'estrogen', label: 'Oral oestrogen' },
+];
+export interface TCell { v: TVerdict; note: string }
+export interface TTest { id: string; label: string; cells: Record<TState, TCell> }
+const ok = (note = 'No effect: DNA-based test.'): TCell => ({ v: 'valid', note });
+const nl: TCell = { v: 'nolisted', note: 'No interference listed in the guidance used here; interpret with the clinical picture.' };
+export const T_TESTS: TTest[] = [
+  { id: 'fvl', label: 'Factor V Leiden (genotype)', cells: { acute: ok(), heparin: ok(), vka: ok(), antiXa: ok(), dabi: ok(), preg: ok(), estrogen: ok() } },
+  { id: 'pt', label: 'Prothrombin G20210A (genotype)', cells: { acute: ok(), heparin: ok(), vka: ok(), antiXa: ok(), dabi: ok(), preg: ok(), estrogen: ok() } },
+  { id: 'at', label: 'Antithrombin activity', cells: {
+    acute: { v: 'falseLow', note: 'Recent thrombosis lowers AT. Test after 3 months of anticoagulation.' },
+    heparin: { v: 'falseLow', note: 'Heparin lowers AT. Test off heparin.' },
+    vka: nl,
+    antiXa: { v: 'falseHigh', note: 'FXa-based AT assays are overestimated by anti-Xa DOACs: use a FIIa-based assay or test off drug.' },
+    dabi: { v: 'falseHigh', note: 'FIIa-based AT assays are overestimated by dabigatran: use a FXa-based assay or test off drug.' },
+    preg: nl, estrogen: nl } },
+  { id: 'pc', label: 'Protein C activity', cells: {
+    acute: { v: 'defer', note: 'BSH: test natural anticoagulants only after 3 months of anticoagulation.' },
+    heparin: { v: 'falseHigh', note: 'Clot-based PC is falsely raised by heparin; chromogenic PC is not.' },
+    vka: { v: 'falseLow', note: 'VKA lowers PC (vitamin K-dependent): do not diagnose PC deficiency on warfarin.' },
+    antiXa: { v: 'falseHigh', note: 'Clot-based PC is overestimated by DOACs; chromogenic PC is unaffected.' },
+    dabi: { v: 'falseHigh', note: 'Clot-based PC is overestimated by DOACs; chromogenic PC is unaffected.' },
+    preg: nl, estrogen: nl } },
+  { id: 'ps', label: 'Protein S (free antigen / activity)', cells: {
+    acute: { v: 'falseLow', note: 'Recent thrombosis lowers PS. Test after 3 months of anticoagulation.' },
+    heparin: { v: 'falseHigh', note: 'Clot-based PS activity is falsely raised; free PS antigen is the preferred test.' },
+    vka: { v: 'falseLow', note: 'VKA lowers PS (vitamin K-dependent).' },
+    antiXa: { v: 'falseHigh', note: 'Clot-based PS activity is overestimated; free PS antigen is unaffected by DOACs.' },
+    dabi: { v: 'falseHigh', note: 'Clot-based PS activity is overestimated; free PS antigen is unaffected by DOACs.' },
+    preg: { v: 'falseLow', note: 'Pregnancy and the puerperium lower PS: do not diagnose PS deficiency then.' },
+    estrogen: { v: 'falseLow', note: 'Oral oestrogen lowers PS.' } } },
+  { id: 'la', label: 'Lupus anticoagulant (dRVVT + aPTT)', cells: {
+    acute: { v: 'defer', note: 'A positive result needs confirmation ≥12 weeks later; persistence is what counts.' },
+    heparin: { v: 'unreliable', note: 'Do not test on therapeutic UFH (BCSH).' },
+    vka: { v: 'unreliable', note: 'VKA causes false positives and negatives; mixing with normal plasma does not fix it reliably (ISTH 2020).' },
+    antiXa: { v: 'unreliable', note: 'False positives: test ≥48 h after the last dose, or use a DOAC neutraliser (ISTH 2020).' },
+    dabi: { v: 'unreliable', note: 'False positives: test ≥48 h after the last dose, or use a DOAC neutraliser (ISTH 2020).' },
+    preg: { v: 'defer', note: 'BSH: avoid aPL testing in pregnancy; test ≥6 weeks postpartum.' },
+    estrogen: nl } },
+  { id: 'elisa', label: 'aCL / anti-β2GPI (ELISA)', cells: {
+    acute: { v: 'defer', note: 'Confirm any positive ≥12 weeks later.' },
+    heparin: nl, vka: nl, antiXa: nl, dabi: nl,
+    preg: { v: 'defer', note: 'BSH: avoid aPL testing in pregnancy; test ≥6 weeks postpartum.' },
+    estrogen: nl } },
+];
+
+/* ───────── Inherited and acquired risk numbers (each with its source id) */
+export interface RiskBar { label: string; value: number; lo?: number; hi?: number; src: string }
+/** First VTE, odds ratio vs non-carriers (Simone 2013 pooled analysis). */
+export const RR_FIRST: RiskBar[] = [
+  { label: 'PT G20210A heterozygous', value: 2.79, src: 'vt-simone-2013' },
+  { label: 'FVL + PT double heterozygous', value: 3.42, src: 'vt-simone-2013' },
+  { label: 'FVL heterozygous', value: 4.22, src: 'vt-simone-2013' },
+  { label: 'PT G20210A homozygous', value: 6.74, src: 'vt-simone-2013' },
+  { label: 'FVL homozygous', value: 11.45, lo: 6.79, hi: 19.29, src: 'vt-simone-2013' },
+];
+/** Annual first-VTE incidence (%/year) in thrombophilic relatives (Lijfering 2009). */
+export const ANNUAL_REL: RiskBar[] = [
+  { label: 'Prothrombin G20210A', value: 0.34, src: 'vt-lijfering-2009' },
+  { label: 'Factor V Leiden', value: 0.49, src: 'vt-lijfering-2009' },
+  { label: 'Protein C deficiency', value: 1.52, src: 'vt-lijfering-2009' },
+  { label: 'Antithrombin deficiency', value: 1.77, src: 'vt-lijfering-2009' },
+  { label: 'Protein S deficiency', value: 1.90, src: 'vt-lijfering-2009' },
+];
+/** VTE per 10,000 women per year (EMA 2014). */
+export const CHC_ABS: RiskBar[] = [
+  { label: 'No hormonal contraception, not pregnant', value: 2, src: 'vt-ema-chc-2014' },
+  { label: 'Levonorgestrel, norethisterone, norgestimate', value: 6, lo: 5, hi: 7, src: 'vt-ema-chc-2014' },
+  { label: 'Etonogestrel, norelgestromin (ring, patch)', value: 9, lo: 6, hi: 12, src: 'vt-ema-chc-2014' },
+  { label: 'Drospirenone, gestodene, desogestrel', value: 10.5, lo: 9, hi: 12, src: 'vt-ema-chc-2014' },
+];
+/** Relative risk in women 15-49 (Vandenbroucke 1994). */
+export const FVL_OC: RiskBar[] = [
+  { label: 'Oral contraceptive, no FVL', value: 3.8, src: 'vt-vandenbroucke-1994' },
+  { label: 'FVL carrier, no OC', value: 7.9, src: 'vt-vandenbroucke-1994' },
+  { label: 'FVL carrier on OC', value: 34.7, lo: 7.8, hi: 154, src: 'vt-vandenbroucke-1994' },
+];
+/** Absolute VTE risk (%) antepartum and postpartum by thrombophilia (Croles 2017). */
+export const PREG_ABS: { label: string; ante: number; post: number; or: number; ashProph: string }[] = [
+  { label: 'Antithrombin deficiency', ante: 7.3, post: 11.1, or: 9.5, ashProph: 'Antepartum prophylaxis if a family history of VTE (ASH 2018).' },
+  { label: 'Protein C deficiency', ante: 3.2, post: 5.4, or: 9.3, ashProph: 'ASH 2018 suggests against antepartum prophylaxis.' },
+  { label: 'Protein S deficiency', ante: 0.9, post: 4.2, or: 7.0, ashProph: 'ASH 2018 suggests against antepartum prophylaxis.' },
+  { label: 'FVL homozygous', ante: 2.8, post: 2.8, or: 35.8, ashProph: 'Antepartum prophylaxis suggested (ASH 2018).' },
+  { label: 'FVL heterozygous', ante: 0.4, post: 2.0, or: 6.4, ashProph: 'ASH 2018 suggests against antepartum prophylaxis.' },
+  { label: 'PT G20210A heterozygous', ante: 0.0, post: 0.9, or: 5.1, ashProph: 'ASH 2018 suggests against antepartum prophylaxis.' },
+];
+/** Icon-array helper: how many of n icons to fill for a percentage. */
+export const iconsFor = (pct: number, n = 100) => Math.max(0, Math.min(n, Math.round(((Number.isFinite(pct) ? pct : 0) / 100) * n)));
+
+const BASE_PLAN: PlanIn = { site: 'pe', severeDistal: false, provoke: 'transient', bleedHigh: false, cancer: false, aps3: false, mechValve: false, pregnant: false, crcl: 90, weight: 80, reduced: false };
+
 /* ───────── Hand-worked self-tests */
 export const TESTS: SelfTest[] = [
   // Wells DVT: cancer + calf swelling + pitting = 3; adding "alternative dx as likely" (−2) = 1 → unlikely
@@ -231,4 +392,14 @@ export const TESTS: SelfTest[] = [
   ['vte: APS lab points', apsScore({ d1: 2, d7: 2 }, true).lab, 5, 0],
   // VTE with high-risk VTE profile (1) + IgM only (1): not classified
   ['vte: APS not classified', apsScore({ d1: 1, d8: 1 }, true).classified ? 1 : 0, 0, 0],
+  // Plan engine: surgery-provoked PE → 90 days, no extension; unprovoked, low bleeding risk → extend
+  ['vte: plan transient 90 d', duration({ ...BASE_PLAN, provoke: 'transient' }).primary, 90, 0],
+  ['vte: plan unprovoked extends', duration({ ...BASE_PLAN, provoke: 'unprovoked' }).extend ? 1 : 0, 1, 0],
+  // Triple-positive APS leaves warfarin only; apixaban extended reduced dose is 2.5 mg bid from day 180
+  ['vte: APS triple → warfarin only', allowedDrugs({ ...BASE_PLAN, aps3: true }).ok.length, 1, 0],
+  ['vte: apixaban extended starts day 180', phases({ ...BASE_PLAN, provoke: 'unprovoked', reduced: true }, 'apixaban')[2].from, 180, 0],
+  ['vte: timeline 3 months position', dayPos(90), 0.44, 1e-9],
+  // Icon array: AT deficiency postpartum 11.1% → 11 of 100 icons; FVL homozygous OR 11.45
+  ['vte: icons AT postpartum', iconsFor(11.1), 11, 0],
+  ['vte: FVL homozygous OR', RR_FIRST[4].value, 11.45, 1e-9],
 ];

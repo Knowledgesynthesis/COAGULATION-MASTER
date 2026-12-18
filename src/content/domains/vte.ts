@@ -1,3 +1,519 @@
-import type { Domain } from '../types';
+import type { CaseFile, Domain, Flashcard, Question, Source, Topic } from '../types';
 
-export const DOMAIN: Domain = { sources: [], topics: [], questions: [], flashcards: [], cases: [], notConfirmed: [] };
+/* VTE domain: diagnosing DVT and PE, treating VTE, thrombophilia and antiphospholipid syndrome.
+   Every value is traced in /mnt/project-files/coagulation-work/verified-vte.md. */
+
+const sources: Source[] = [
+  // ── diagnosis
+  { id: 'vt-wells-dvt-2003', label: 'Wells et al. Evaluation of D-dimer in the diagnosis of suspected deep-vein thrombosis. N Engl J Med 2003;349:1227-35', year: 2003, url: 'https://doi.org/10.1056/NEJMoa023153', note: 'abstract read; score items as reproduced by NICE NG158' },
+  { id: 'vt-nice-ng158', label: 'NICE NG158. Venous thromboembolic diseases: diagnosis, management and thrombophilia testing (2020, updated 2023)', year: 2023, url: 'https://www.nice.org.uk/guidance/NG158/chapter/recommendations' },
+  { id: 'vt-wells-pe-2000', label: 'Wells et al. Derivation of a simple clinical model to categorize patients’ probability of pulmonary embolism. Thromb Haemost 2000;83:416-20', year: 2000, url: 'https://pubmed.ncbi.nlm.nih.gov/10744147/', note: 'abstract only' },
+  { id: 'vt-wells-pe-2001', label: 'Wells et al. Excluding pulmonary embolism at the bedside without diagnostic imaging. Ann Intern Med 2001;135:98-107', year: 2001, url: 'https://doi.org/10.7326/0003-4819-135-2-200107170-00010', note: 'abstract only' },
+  { id: 'vt-perc-2004', label: 'Kline et al. Clinical criteria to prevent unnecessary diagnostic testing in emergency department patients with suspected pulmonary embolism. J Thromb Haemost 2004;2:1247-55', year: 2004, url: 'https://doi.org/10.1111/j.1538-7836.2004.00790.x', note: 'abstract only' },
+  { id: 'vt-years-2017', label: 'van der Hulle et al. Simplified diagnostic management of suspected pulmonary embolism (the YEARS study). Lancet 2017;390:289-97', year: 2017, url: 'https://doi.org/10.1016/S0140-6736(17)30885-1', note: 'abstract only' },
+  { id: 'vt-peged-2019', label: 'Kearon et al. Diagnosis of pulmonary embolism with d-dimer adjusted to clinical probability (PEGeD). N Engl J Med 2019;381:2125-34', year: 2019, url: 'https://doi.org/10.1056/NEJMoa1909159', note: 'abstract only' },
+  { id: 'vt-adjust-pe-2014', label: 'Righini et al. Age-adjusted D-dimer cutoff levels to rule out pulmonary embolism: the ADJUST-PE study. JAMA 2014;311:1117-24', year: 2014, url: 'https://doi.org/10.1001/jama.2014.2135', note: 'abstract only' },
+  { id: 'vt-artemis-2019', label: 'van der Pol et al. Pregnancy-adapted YEARS algorithm for diagnosis of suspected pulmonary embolism (Artemis). N Engl J Med 2019;380:1139-49', year: 2019, url: 'https://doi.org/10.1056/NEJMoa1813865', note: 'abstract only' },
+  { id: 'vt-spesi-2010', label: 'Jiménez et al. Simplification of the pulmonary embolism severity index for prognostication in acute symptomatic PE. Arch Intern Med 2010;170:1383-9', year: 2010, url: 'https://doi.org/10.1001/archinternmed.2010.199', note: 'abstract; item thresholds from ESC 2019 Table 7' },
+  { id: 'vt-ash-dx-2018', label: 'Lim et al. American Society of Hematology 2018 guidelines for management of venous thromboembolism: diagnosis of venous thromboembolism. Blood Adv 2018;2:3226-56', year: 2018, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6258916/' },
+  { id: 'vt-esc-pe-2019', label: 'Konstantinides et al. 2019 ESC guidelines for the diagnosis and management of acute pulmonary embolism. Eur Heart J 2020;41:543-603', year: 2019, url: 'https://doi.org/10.1093/eurheartj/ehz405', note: 'read in an open institutional repository copy' },
+  { id: 'vt-aha-pe-2026', label: 'Creager et al. 2026 AHA/ACC/ACCP/ACEP/CHEST/SCAI/SHM/SIR/SVM/SVN guideline for the evaluation and management of acute pulmonary embolism in adults. Circulation 2026;153:e977-e1051', year: 2026, url: 'https://doi.org/10.1161/CIR.0000000000001415', note: 'abstract, AHA top-things summary and a journal summary read; full text not opened' },
+  { id: 'vt-biss-2009', label: 'Biss et al. Clinical probability score and D-dimer estimation lack utility in the diagnosis of childhood pulmonary embolism. J Thromb Haemost 2009;7:1633-8', year: 2009, url: 'https://doi.org/10.1111/j.1538-7836.2009.03572.x', note: 'abstract only' },
+  { id: 'vt-ash-peds-2018', label: 'Monagle et al. American Society of Hematology 2018 guidelines for management of venous thromboembolism: treatment of pediatric venous thromboembolism. Blood Adv 2018;2:3292-316', year: 2018, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6258911/' },
+  // ── treatment and prevention
+  { id: 'vt-ash-tx-2020', label: 'Ortel et al. American Society of Hematology 2020 guidelines for management of venous thromboembolism: treatment of deep vein thrombosis and pulmonary embolism. Blood Adv 2020;4:4693-738', year: 2020, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7556153/' },
+  { id: 'vt-chest-2021', label: 'Stevens et al. Antithrombotic therapy for VTE disease: second update of the CHEST guideline and expert panel report. Chest 2021;160:e545-e608', year: 2021, url: 'https://doi.org/10.1016/j.chest.2021.07.055', note: 'abstract and AAFP summary read; full text not opened' },
+  { id: 'vt-apixaban-label', label: 'Eliquis (apixaban) US prescribing information, 2025', year: 2025, url: 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/202155Orig1s039%2Cs040lbl.pdf' },
+  { id: 'vt-rivaroxaban-label', label: 'Xarelto (rivaroxaban) US prescribing information, 2026', year: 2026, url: 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/022406s045lbl.pdf' },
+  { id: 'vt-edoxaban-label', label: 'Savaysa (edoxaban) US prescribing information (DailyMed)', year: 2025, url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=e77d3400-56ad-11e3-949a-0800200c9a66' },
+  { id: 'vt-dabigatran-label', label: 'Pradaxa (dabigatran etexilate) US prescribing information, 2025', year: 2025, url: 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/022512s049lbl.pdf' },
+  { id: 'vt-enoxaparin-label', label: 'Lovenox (enoxaparin) US prescribing information (DailyMed)', year: 2025, url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=5017a927-2a24-4f27-89f9-27c805bf7d59' },
+  { id: 'vt-alteplase-label', label: 'Activase (alteplase) US prescribing information', year: 2025, url: 'https://www.gene.com/download/pdf/activase_prescribing.pdf' },
+  { id: 'vt-einstein-jr-2020', label: 'Male et al. Rivaroxaban compared with standard anticoagulants for acute VTE in children (EINSTEIN-Jr). Lancet Haematol 2020;7:e18-e27', year: 2020, url: 'https://doi.org/10.1016/S2352-3026(19)30219-4', note: 'abstract only' },
+  { id: 'vt-diversity-2021', label: 'Halton et al. Dabigatran etexilate for acute VTE in children (DIVERSITY). Lancet Haematol 2021;8:e22-e33', year: 2021, url: 'https://doi.org/10.1016/S2352-3026(20)30368-9', note: 'abstract only' },
+  { id: 'vt-khorana-2008', label: 'Khorana et al. Development and validation of a predictive model for chemotherapy-associated thrombosis. Blood 2008;111:4902-7', year: 2008, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2384124/' },
+  { id: 'vt-padua-2010', label: 'Barbar et al. A risk assessment model for the identification of hospitalized medical patients at risk for VTE: the Padua Prediction Score. J Thromb Haemost 2010;8:2450-7', year: 2010, url: 'https://doi.org/10.1111/j.1538-7836.2010.04044.x', note: 'abstract; item table from a published reproduction' },
+  { id: 'vt-zhou-2018', label: 'Zhou et al. Assessment of the risk of VTE in medical inpatients using the Padua Prediction Score and Caprini Risk Assessment Model. J Atheroscler Thromb 2018;25:1091-104', year: 2018, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6224205/', note: 'used for the Caprini 2005 item list; Caprini Dis Mon 2005 not opened' },
+  { id: 'vt-accp-surg-2012', label: 'Gould et al. Prevention of VTE in nonorthopedic surgical patients: ACCP evidence-based clinical practice guidelines, 9th ed. Chest 2012;141(2 Suppl):e227S-e277S', year: 2012, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3278061/' },
+  { id: 'vt-ash-cancer-2021', label: 'Lyman et al. American Society of Hematology 2021 guidelines for management of venous thromboembolism: prevention and treatment in patients with cancer. Blood Adv 2021;5:927-74', year: 2021, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7903232/' },
+  { id: 'vt-asco-2023', label: 'Key et al. Venous thromboembolism prophylaxis and treatment in patients with cancer: ASCO guideline update. J Clin Oncol 2023;41:3063-71', year: 2023, url: 'https://doi.org/10.1200/JCO.23.00294', note: 'abstract and ASCO update slides read' },
+  { id: 'vt-ash-proph-2018', label: 'Schünemann et al. American Society of Hematology 2018 guidelines for management of VTE: prophylaxis for hospitalized and nonhospitalized medical patients. Blood Adv 2018;2:3198-225', year: 2018, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6258910/' },
+  { id: 'vt-ash-preg-2018', label: 'Bates et al. American Society of Hematology 2018 guidelines for management of VTE: venous thromboembolism in the context of pregnancy. Blood Adv 2018;2:3317-59', year: 2018, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6258928/' },
+  // ── thrombophilia and APS
+  { id: 'vt-simone-2013', label: 'Simone et al. Risk of VTE associated with single and combined effects of factor V Leiden, prothrombin 20210A and MTHFR C677T: a meta-analysis. Eur J Epidemiol 2013;28:621-47', year: 2013, url: 'https://doi.org/10.1007/s10654-013-9825-8', note: 'abstract only' },
+  { id: 'vt-lijfering-2009', label: 'Lijfering et al. Selective testing for thrombophilia in patients with first venous thrombosis: a retrospective family cohort study. Blood 2009;113:5314-22', year: 2009, url: 'https://doi.org/10.1182/blood-2008-10-184879', note: 'abstract only' },
+  { id: 'vt-croles-2017', label: 'Croles et al. Pregnancy, thrombophilia, and the risk of a first venous thrombosis: systematic review and bayesian meta-analysis. BMJ 2017;359:j4452', year: 2017, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5657463/' },
+  { id: 'vt-mega-coc-2009', label: 'van Hylckama Vlieg et al. The venous thrombotic risk of oral contraceptives, effects of oestrogen dose and progestogen type (MEGA). BMJ 2009;339:b2921', year: 2009, url: 'https://doi.org/10.1136/bmj.b2921', note: 'abstract only' },
+  { id: 'vt-vandenbroucke-1994', label: 'Vandenbroucke et al. Increased risk of venous thrombosis in oral-contraceptive users who are carriers of factor V Leiden mutation. Lancet 1994;344:1453-7', year: 1994, url: 'https://doi.org/10.1016/s0140-6736(94)90286-0', note: 'abstract only' },
+  { id: 'vt-ema-chc-2014', label: 'European Medicines Agency. Benefits of combined hormonal contraceptives continue to outweigh risks (CHMP/PRAC, 2014)', year: 2014, url: 'https://www.ema.europa.eu/en/news/benefits-combined-hormonal-contraceptives-chcs-continue-outweigh-risks-chmp-endorses-prac-recommendation' },
+  { id: 'vt-ash-thromboph-2023', label: 'Middeldorp et al. American Society of Hematology 2023 guidelines for management of venous thromboembolism: thrombophilia testing. Blood Adv 2023;7:7101-38', year: 2023, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10709681/' },
+  { id: 'vt-bsh-2022', label: 'Arachchillage et al. Diagnosis and management of heritable thrombophilias: a British Society for Haematology guideline. Br J Haematol 2022;198:443-58', year: 2022, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9542828/' },
+  { id: 'vt-khider-2022', label: 'Khider et al. Inherited thrombophilia in the era of direct oral anticoagulants. Int J Mol Sci 2022;23:1821', year: 2022, url: 'https://doi.org/10.3390/ijms23031821' },
+  { id: 'vt-favaloro-2022', label: 'Favaloro, Pasalic. Lupus anticoagulant testing during anticoagulation, including direct oral anticoagulants. Res Pract Thromb Haemost 2022;6:e12676', year: 2022, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8922544/' },
+  { id: 'vt-isth-la-2020', label: 'Devreese et al. ISTH SSC guidance: update of the guidelines for lupus anticoagulant detection and interpretation. J Thromb Haemost 2020;18:2828-39', year: 2020, url: 'https://doi.org/10.1111/jth.15047', note: 'abstract only' },
+  { id: 'vt-aps-2023', label: 'Barbhaiya et al. The 2023 ACR/EULAR antiphospholipid syndrome classification criteria. Arthritis Rheumatol 2023;75:1687-702', year: 2023, url: 'https://doi.org/10.1002/art.42624', note: 'domain weights read in the Ann Rheum Dis co-publication (repository copy)' },
+  { id: 'vt-sydney-2006', label: 'Miyakis et al. International consensus statement on an update of the classification criteria for definite antiphospholipid syndrome. J Thromb Haemost 2006;4:295-306', year: 2006, url: 'https://doi.org/10.1111/j.1538-7836.2006.01753.x', note: 'criteria read in a table reproduction (PMC3836378)' },
+  { id: 'vt-traps-2018', label: 'Pengo et al. Rivaroxaban vs warfarin in high-risk patients with antiphospholipid syndrome (TRAPS). Blood 2018;132:1365-71', year: 2018, url: 'https://doi.org/10.1182/blood-2018-04-848333', note: 'abstract only' },
+  { id: 'vt-eular-aps-2019', label: 'Tektonidou et al. EULAR recommendations for the management of antiphospholipid syndrome in adults. Ann Rheum Dis 2019;78:1296-304', year: 2019, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11034817/' },
+];
+
+/* ═════════════════════════ Topic 1: diagnosing DVT and PE */
+const dx: Topic = {
+  id: 'vte-dx',
+  name: 'Diagnosing DVT and PE',
+  short: 'VTE dx',
+  pillar: 'thrombosis',
+  hue: 25,
+  icon: 'ScanSearch',
+  oneLiner: 'Estimate pretest probability, use D-dimer only where it can rule out, image the rest, then grade PE severity to choose the setting and the treatment.',
+  bigIdeas: [
+    'Every pathway starts with pretest probability: Wells, revised Geneva, YEARS items or gestalt. The same D-dimer means different things at different probabilities.',
+    'D-dimer is a rule-out test: sensitive, not specific. Use it in low or intermediate probability; in high probability go straight to imaging.',
+    'Raise the D-dimer threshold where it is safe: age × 10 µg/L at 50 years and over, 1000 ng/mL when YEARS has no items or PEGeD probability is low.',
+    'Compression ultrasound for DVT; CTPA or V/Q for PE. V/Q gives less radiation, CTPA works when the lungs are abnormal.',
+    'Once PE is proven, severity (haemodynamics, sPESI, RV imaging, troponin) decides home versus ward versus ICU and anticoagulation versus reperfusion.',
+    'Children differ: most VTE follows a central venous catheter, and adult rules (Wells, D-dimer) are not validated.',
+  ],
+  tools: ['dvt-pathway', 'pe-pathway', 'pe-risk'],
+  facts: [
+    { title: 'Definitions', body: '- VTE (venous thromboembolism): deep vein thrombosis (DVT) and/or pulmonary embolism (PE).\n- Proximal DVT: popliteal vein or above (femoral, iliac). Distal (isolated calf) DVT: calf veins only.\n- Pretest probability (PTP): the chance of disease before testing, from a clinical score or gestalt.\n- D-dimer: fibrin degradation product made when plasmin lyses cross-linked fibrin; units are assay-specific (FEU or DDU; ng/mL = µg/L).', src: ['vt-ash-dx-2018'] },
+    { title: 'Virchow’s triad', body: 'Thrombosis follows venous stasis (immobility, cast, paralysis), endothelial injury (surgery, trauma, catheters) and hypercoagulability (cancer, oestrogen, pregnancy, thrombophilia). Wells, Padua and Caprini items map onto these three.', src: ['vt-ash-dx-2018', 'vt-padua-2010'] },
+    { title: 'Pretest probability bands used by ASH 2018', body: '- PE: low ≤5%, intermediate about 20%, high ≥50%.\n- DVT: low ≤10%, intermediate about 25%, high ≥50%.\nLow and intermediate PE probability: start with D-dimer. High: go straight to imaging (CTPA).', src: ['vt-ash-dx-2018'] },
+    { title: 'Wells DVT score (2003, two-level)', body: '+1 each: active cancer; paralysis, paresis or recent leg plaster; bedridden ≥3 days or major surgery within 12 weeks; tenderness along the deep veins; entire leg swollen; calf ≥3 cm larger than the other side; pitting oedema in the symptomatic leg; collateral superficial (non-varicose) veins; previously documented DVT. −2: alternative diagnosis at least as likely. DVT likely ≥2, unlikely ≤1.', src: ['vt-nice-ng158', 'vt-wells-dvt-2003'] },
+    { title: 'DVT pathway', body: '- Unlikely (≤1) + negative D-dimer: DVT excluded. In Wells 2003, 0.4% (2/566) had VTE at 3 months and 39% avoided ultrasound.\n- Unlikely + positive D-dimer, or likely: proximal compression ultrasound (CUS).\n- Likely + negative proximal CUS: D-dimer; if positive, repeat CUS in about 1 week (serial US).', src: ['vt-wells-dvt-2003', 'vt-nice-ng158', 'vt-ash-dx-2018'] },
+    { title: 'Wells PE score', body: 'Clinical signs of DVT 3; PE the most likely diagnosis 3; heart rate >100/min 1.5; immobilisation ≥3 days or surgery in previous 4 weeks 1.5; previous DVT/PE 1.5; haemoptysis 1; malignancy 1.\n- Three-level: low <2, moderate 2-6, high >6 (PE in 1.3%, 16.2%, 37.5%).\n- Two-level: unlikely ≤4, likely >4.', src: ['vt-wells-pe-2000', 'vt-wells-pe-2001'] },
+    { title: 'PERC rule (for low gestalt only)', body: 'If clinical gestalt is already low, PE needs no D-dimer when all 8 hold: age <50, pulse <100, SaO₂ >94%, no unilateral leg swelling, no haemoptysis, no surgery or trauma within 4 weeks, no prior VTE, no hormone use. PE was found in 1.4% of PERC-negative low-risk patients, below the 1.8% test threshold.', src: ['vt-perc-2004'] },
+    { title: 'Age-adjusted D-dimer (ADJUST-PE)', body: 'At age ≥50, cut-off = age × 10 µg/L (for assays with a 500 µg/L cut-off). Failure rate 0.3% at 3 months; in patients ≥75 years the share in whom PE was excluded rose from 6.4% to 29.7%. Use in non-high PTP.', src: ['vt-adjust-pe-2014', 'vt-ash-dx-2018'] },
+    { title: 'YEARS algorithm', body: 'Items: clinical signs of DVT, haemoptysis, PE the most likely diagnosis.\n- 0 items + D-dimer <1000 ng/mL: PE excluded.\n- ≥1 item + D-dimer <500 ng/mL: PE excluded.\n- Otherwise CTPA. 3-month VTE 0.61% after exclusion; CTPA avoided in 48% (vs 34% with Wells + fixed cut-off).', src: ['vt-years-2017'] },
+    { title: 'PEGeD (D-dimer adjusted to clinical probability)', body: 'Low Wells PTP (<2) + D-dimer <1000 ng/mL, or moderate PTP (2-6) + D-dimer <500 ng/mL: PE excluded without imaging. High PTP: image. No VTE at 3 months among 1325 patients with PE ruled out this way; imaging in 34.3% vs 51.9% with a fixed 500 cut-off.', src: ['vt-peged-2019'] },
+    { title: 'Pregnancy-adapted YEARS (Artemis)', body: 'YEARS items and thresholds, plus compression ultrasound first when there are DVT symptoms (a DVT answers the PE question). 3-month VTE 0.21%; CTPA avoided in 39% overall, 65% in the first trimester and 32% in the third. When imaging, ASH 2018 prefers V/Q over CTPA in pregnancy.', src: ['vt-artemis-2019', 'vt-ash-preg-2018'] },
+    { title: 'Imaging choice: CTPA or V/Q', body: 'ASH 2018 prefers V/Q when it is likely to be diagnostic (normal chest radiograph, no lung disease), to limit radiation; use CTPA when V/Q is not available or likely nondiagnostic (older patients, lung disease). A nondiagnostic V/Q needs further testing.', src: ['vt-ash-dx-2018'] },
+    { title: 'Haemodynamic instability (ESC 2019 high risk)', body: '- Cardiac arrest.\n- Obstructive shock: SBP <90 mmHg or vasopressors needed, with end-organ hypoperfusion.\n- Persistent hypotension: SBP <90 mmHg or a fall ≥40 mmHg for >15 min, not from arrhythmia, hypovolaemia or sepsis.', src: ['vt-esc-pe-2019'] },
+    { title: 'sPESI (simplified PE severity index)', body: '1 point each: age >80, cancer, chronic heart failure or chronic lung disease, HR ≥110/min, SBP <100 mmHg, SaO₂ <90%. sPESI 0 = low risk: 30-day mortality 1.0% vs 10.9% for sPESI ≥1.', src: ['vt-spesi-2010', 'vt-esc-pe-2019'] },
+    { title: 'ESC 2019 risk classes', body: '- High: haemodynamically unstable.\n- Intermediate-high: sPESI ≥1 (or PESI III-V) with BOTH RV dysfunction on echo/CT AND raised troponin.\n- Intermediate-low: one or none of the two (also sPESI 0 with an abnormal RV or troponin).\n- Low: sPESI 0, normal RV, normal troponin.', src: ['vt-esc-pe-2019'] },
+    { title: 'AHA/ACC 2026 PE clinical categories', updated: 'New 2026', body: '- A: asymptomatic (incidental) PE; can go home.\n- B: symptomatic, low severity score (sPESI 0, PESI ≤85, Bova ≤4); early discharge.\n- C: elevated score; C1 normal RV and biomarkers, C2-C3 increasing RV/biomarker abnormality.\n- D: incipient failure (D1 transient hypotension, D2 normotensive shock).\n- E: E1 persistent hypotension or cardiogenic shock; E2 refractory shock or arrest. R modifier = respiratory failure.\nPERT involvement class 1 for C-E; advanced therapy 2a for E, 2b for D and C3.', src: ['vt-aha-pe-2026'] },
+    { title: 'Reperfusion by severity', body: 'Thrombolysis is recommended for PE with haemodynamic compromise (alteplase 100 mg IV over 2 h). With RV dysfunction on echo or biomarkers but no haemodynamic compromise, ASH 2020 suggests anticoagulation alone over routine thrombolysis.', src: ['vt-ash-tx-2020', 'vt-alteplase-label'] },
+    { title: 'Children are different', body: 'A central venous access device (CVAD) causes >90% of neonatal and >50% of paediatric VTE; hospital VTE is at least 58 per 10,000 admissions. Wells and D-dimer lack utility in children: 15% of children with PE had a normal D-dimer. Diagnose with imaging (Doppler ultrasound, CTPA) driven by clinical suspicion.', src: ['vt-ash-peds-2018', 'vt-biss-2009'] },
+  ],
+  traps: [
+    'Ordering D-dimer in high pretest probability: a negative result does not exclude PE there; go to imaging.',
+    'Using PERC when gestalt is not low: PERC was validated only after the clinician already judged probability low.',
+    'Applying age × 10 to an assay with a cut-off other than 500 µg/L FEU, or mixing FEU and DDU units (DDU values are about half).',
+    'Calling a negative proximal CUS final in a Wells-likely patient: check D-dimer and repeat CUS in about 1 week if it is positive.',
+    'Scoring Wells PE "PE most likely" as 1 point: it is 3 points, and it is the item that drives most scores above 4.',
+    'Labelling a normotensive PE with RV dilation alone as intermediate-high: ESC needs RV dysfunction AND raised troponin.',
+    'Using Wells or a negative D-dimer to exclude PE in a child: neither is validated in paediatrics.',
+  ],
+};
+
+const dxQ: Question[] = [
+  { id: 'vte-dx-1', topic: 'vte-dx', stem: 'A 34-year-old woman has a swollen left calf after a long flight. Calf circumference is 3.5 cm larger than the right; there is pitting oedema of the left leg; a ruptured Baker cyst seems as likely as DVT. Wells DVT score and next step?', choices: ['Score 2, likely; compression ultrasound', 'Score 0, unlikely; high-sensitivity D-dimer', 'Score 2, likely; CT venography of the leg veins', 'Score 0, unlikely; no further testing'], answer: 1, why: 'Calf swelling ≥3 cm (+1) and pitting oedema (+1) give 2, and an alternative diagnosis at least as likely subtracts 2, so the score is 0 (unlikely). DVT unlikely is followed by D-dimer, and only a negative D-dimer ends the work-up. Forgetting the −2 gives "likely"; skipping D-dimer is unsafe because an unlikely score alone does not exclude DVT.', src: ['vt-nice-ng158', 'vt-wells-dvt-2003'] },
+  { id: 'vte-dx-2', topic: 'vte-dx', stem: 'A 78-year-old man has pleuritic pain. Wells PE score is 1.5 (heart rate 104/min). D-dimer is 690 µg/L FEU (assay cut-off 500). What is the best next step?', choices: ['CT pulmonary angiography', 'Lower-limb compression ultrasound', 'Repeat D-dimer in 24 hours', 'PE excluded; no imaging needed', 'Ventilation-perfusion scan'], answer: 3, why: 'With Wells ≤4 and age ≥50, the age-adjusted cut-off is 78 × 10 = 780 µg/L, so 690 is negative and PE is excluded (ADJUST-PE failure rate 0.3%). CTPA or V/Q would be indicated only if D-dimer exceeded 780. Leg ultrasound does not exclude PE, and repeating D-dimer adds nothing.', src: ['vt-adjust-pe-2014', 'vt-ash-dx-2018'] },
+  { id: 'vte-dx-3', topic: 'vte-dx', stem: 'A 52-year-old woman has dyspnoea; the clinician thinks PE is the most likely diagnosis. No DVT signs, no haemoptysis. D-dimer is 820 ng/mL. Under YEARS, what follows?', choices: ['CTPA, as one YEARS item needs D-dimer <500', 'PE excluded, as D-dimer is below 1000', 'Age-adjusted cut-off 520 applies; CTPA', 'Compression ultrasound, then CTPA if positive'], answer: 0, why: 'One YEARS item (PE most likely) sets the threshold at 500 ng/mL, so 820 requires CTPA. The 1000 threshold applies only with zero YEARS items. YEARS does not use an age-adjusted cut-off, and leg ultrasound first is the pregnancy-adapted step for DVT symptoms, not part of standard YEARS.', src: ['vt-years-2017'] },
+  { id: 'vte-dx-4', topic: 'vte-dx', stem: 'A 29-year-old man has sudden chest pain. The physician’s gestalt is low. HR 92/min, SaO₂ 97%, no leg swelling, no haemoptysis, no recent surgery, no prior VTE, no hormones. What does PERC allow?', choices: ['D-dimer with an age-adjusted cut-off', 'CTPA because the pain was sudden', 'Wells score, then D-dimer if ≤4', 'Stop the PE work-up without D-dimer', 'V/Q scan to limit radiation'], answer: 3, why: 'All 8 PERC criteria are negative and gestalt is low, so PE probability (1.4% in the derivation) is below the 1.8% testing threshold and no D-dimer is needed. Ordering D-dimer or imaging here produces false positives and radiation without benefit. PERC does not apply when gestalt is moderate or high.', src: ['vt-perc-2004'] },
+  { id: 'vte-dx-5', topic: 'vte-dx', stem: 'A 31-year-old at 12 weeks of gestation has dyspnoea and a swollen, tender left leg. What is the first test in the pregnancy-adapted YEARS algorithm?', choices: ['D-dimer with a 1000 ng/mL threshold', 'CT pulmonary angiography', 'Compression ultrasound of the leg', 'Perfusion scan with half-dose isotope'], answer: 2, why: 'Artemis starts with compression ultrasound when there are DVT symptoms: a proven DVT means anticoagulation and avoids chest imaging. D-dimer and the YEARS thresholds come next if the ultrasound is negative. CTPA or V/Q are reserved for patients the algorithm does not exclude.', src: ['vt-artemis-2019'] },
+  { id: 'vte-dx-6', topic: 'vte-dx', stem: 'A 66-year-old man has CT-proven PE. BP 118/76 mmHg, HR 115/min, SaO₂ 93%, no cancer or cardiopulmonary disease. CT shows RV/LV ratio 1.3; troponin is normal. ESC 2019 class?', choices: ['Low risk', 'Intermediate-low risk', 'Intermediate-high risk', 'High risk'], answer: 1, why: 'sPESI is 1 (HR ≥110), and only one of the two markers (RV dysfunction, troponin) is abnormal, so the class is intermediate-low. Intermediate-high needs both RV dysfunction and raised troponin. High risk requires haemodynamic instability, and low risk needs sPESI 0 with normal RV and troponin.', src: ['vt-esc-pe-2019', 'vt-spesi-2010'] },
+  { id: 'vte-dx-7', topic: 'vte-dx', stem: 'A 59-year-old woman with PE has BP 82/50 mmHg for 30 minutes despite fluids, cool extremities and lactate 4.2 mmol/L. No bleeding contraindication. What is the treatment of choice?', choices: ['Anticoagulation alone with LMWH', 'Inferior vena cava filter plus heparin', 'Apixaban 10 mg twice daily', 'Rivaroxaban 15 mg twice daily', 'Systemic alteplase 100 mg IV over 2 h'], answer: 4, why: 'Persistent hypotension with hypoperfusion is high-risk (obstructive shock) PE, where thrombolysis is recommended; the labelled alteplase dose is 100 mg IV over 2 hours, with heparin started when the aPTT or thrombin time is ≤2× normal. Anticoagulation alone is for haemodynamically stable PE, and oral DOACs are not the answer in shock. ASH 2020 suggests against adding an IVC filter to anticoagulation.', src: ['vt-ash-tx-2020', 'vt-alteplase-label', 'vt-esc-pe-2019'] },
+  { id: 'vte-dx-8', topic: 'vte-dx', stem: 'A 9-year-old on home parenteral nutrition through a tunnelled CVC has new right-arm swelling. A colleague proposes a D-dimer to exclude thrombosis. What is the best response?', choices: ['Use D-dimer only if Wells DVT is ≤1', 'Use an age-adjusted D-dimer cut-off', 'Doppler ultrasound of the arm veins', 'Remove the catheter and observe without imaging'], answer: 2, why: 'Most paediatric VTE is catheter-related and diagnosed by imaging; Wells and D-dimer are not validated in children, and 15% of children with PE had a normal D-dimer. Age adjustment is an adult rule for patients ≥50. Removing a needed catheter without a diagnosis is wrong; ASH recommends removing only nonfunctioning or unneeded CVADs, after a few days of anticoagulation.', src: ['vt-ash-peds-2018', 'vt-biss-2009'] },
+  { id: 'vte-dx-9', topic: 'vte-dx', stem: 'A 45-year-old with COPD and an abnormal chest radiograph is suspected of PE; D-dimer is 1450 ng/mL. Which imaging test fits ASH 2018 best?', choices: ['CT pulmonary angiography', 'V/Q scan, to limit radiation', 'Serial compression ultrasound only', 'Echocardiography to diagnose PE'], answer: 0, why: 'ASH 2018 prefers V/Q only when it is likely to be diagnostic; lung disease and an abnormal radiograph make a nondiagnostic V/Q likely, so CTPA is better here. Echocardiography grades severity but cannot exclude PE, and leg ultrasound alone does not exclude PE.', src: ['vt-ash-dx-2018'] },
+  { id: 'vte-dx-10', topic: 'vte-dx', stem: 'In PEGeD, a 40-year-old outpatient has a Wells PE score of 1 (haemoptysis). D-dimer is 760 ng/mL. What is the result?', choices: ['Moderate PTP; image', 'Low PTP; image as D-dimer >500', 'High PTP; image without D-dimer', 'Low PTP; PE excluded', 'Moderate PTP; PE excluded'], answer: 3, why: 'Wells <2 is low clinical pretest probability in PEGeD, where a D-dimer below 1000 ng/mL excludes PE; no patient ruled out this way had VTE at 3 months. The 500 threshold applies to moderate PTP (2-6). High PTP goes straight to imaging.', src: ['vt-peged-2019'] },
+];
+
+const dxF: Flashcard[] = [
+  { id: 'fc-vte-dx-1', topic: 'vte-dx', front: 'Proximal vs distal DVT', back: 'Proximal: popliteal vein or above. Distal: isolated calf veins.' },
+  { id: 'fc-vte-dx-2', topic: 'vte-dx', front: 'Wells DVT: likely vs unlikely', back: 'Likely ≥2; unlikely ≤1 (alternative diagnosis as likely = −2).' },
+  { id: 'fc-vte-dx-3', topic: 'vte-dx', front: 'Wells PE: two-level cut-off', back: 'Unlikely ≤4, likely >4.' },
+  { id: 'fc-vte-dx-4', topic: 'vte-dx', front: 'Wells PE: three-level bands and PE prevalence', back: 'Low <2 (1.3%), moderate 2-6 (16.2%), high >6 (37.5%).' },
+  { id: 'fc-vte-dx-5', topic: 'vte-dx', front: 'Age-adjusted D-dimer', back: 'Age × 10 µg/L from age 50 (assays with a 500 cut-off).' },
+  { id: 'fc-vte-dx-6', topic: 'vte-dx', front: 'YEARS items', back: 'Clinical signs of DVT, haemoptysis, PE most likely diagnosis.' },
+  { id: 'fc-vte-dx-7', topic: 'vte-dx', front: 'YEARS D-dimer thresholds', back: '0 items: <1000 ng/mL excludes. ≥1 item: <500 ng/mL excludes.' },
+  { id: 'fc-vte-dx-8', topic: 'vte-dx', front: 'PEGeD thresholds', back: 'Low PTP <1000 ng/mL; moderate PTP <500 ng/mL; high PTP image.' },
+  { id: 'fc-vte-dx-9', topic: 'vte-dx', front: 'PERC: when may it be used?', back: 'Only when gestalt probability is already low; all 8 criteria negative = no D-dimer.' },
+  { id: 'fc-vte-dx-10', topic: 'vte-dx', front: 'sPESI items', back: 'Age >80, cancer, chronic heart/lung disease, HR ≥110, SBP <100, SaO₂ <90%.' },
+  { id: 'fc-vte-dx-11', topic: 'vte-dx', front: 'ESC 2019 intermediate-high PE', back: 'Normotensive, sPESI ≥1, RV dysfunction AND raised troponin.' },
+  { id: 'fc-vte-dx-12', topic: 'vte-dx', front: 'Persistent hypotension (ESC)', back: 'SBP <90 mmHg or a fall ≥40 mmHg for >15 min, not from other causes.' },
+  { id: 'fc-vte-dx-13', topic: 'vte-dx', front: 'AHA/ACC 2026 PE category A', back: 'Asymptomatic (incidental) PE: can be discharged home.' },
+  { id: 'fc-vte-dx-14', topic: 'vte-dx', front: 'Main cause of VTE in neonates and children', back: 'Central venous access devices: >90% of neonatal, >50% of paediatric VTE.' },
+];
+
+const dxC: CaseFile[] = [
+  {
+    id: 'case-vte-dx-1', topic: 'vte-dx', title: 'Breathless after a hip fracture', setting: 'Emergency department, adult',
+    steps: [
+      { prompt: 'A 72-year-old woman had hip fracture surgery 3 weeks ago and a DVT 10 years ago. She has 2 days of dyspnoea and pleuritic pain, no leg symptoms, no haemoptysis. You think PE is the most likely diagnosis. Wells PE score?', data: [{ label: 'HR', value: '108/min', flag: 'high' }, { label: 'BP', value: '132/80 mmHg' }, { label: 'SaO₂', value: '91% on air', flag: 'low' }],
+        choices: [
+          { text: '7.5 (PE most likely, HR, surgery, prior DVT)', correct: true, feedback: 'Right: 3 + 1.5 + 1.5 + 1.5 = 7.5, which is high (>6) on the three-level scale and likely (>4) on the two-level scale.' },
+          { text: '3.0 (only the PE-most-likely item counts here)', feedback: 'HR >100, surgery within 4 weeks and previous DVT each add 1.5.' },
+          { text: '4.0, so PE unlikely and D-dimer next', feedback: 'The total is 7.5; scores >4 are PE likely.' },
+        ] },
+      { prompt: 'Which test comes next?',
+        choices: [
+          { text: 'Age-adjusted D-dimer, cut-off 720 µg/L', feedback: 'With high pretest probability a negative D-dimer does not exclude PE; ASH 2018 and PEGeD go straight to imaging.' },
+          { text: 'CT pulmonary angiography', correct: true, feedback: 'Right: high PTP goes straight to imaging; a negative D-dimer cannot exclude PE at this probability.' },
+          { text: 'PERC rule', feedback: 'PERC needs low gestalt; she is 72 and hypoxic.' },
+        ] },
+      { prompt: 'CTPA shows bilateral segmental emboli; RV/LV ratio 1.2. She has no cancer or chronic cardiopulmonary disease. What else do you need to classify her risk?', data: [{ label: 'hs-troponin T', value: '48 ng/L', flag: 'high' }],
+        choices: [
+          { text: 'Nothing; RV dilation makes her intermediate-high', feedback: 'Intermediate-high needs both RV dysfunction and raised troponin, and a severity score ≥1.' },
+          { text: 'sPESI: HR ≥110? SBP <100? SaO₂ <90%?', correct: true, feedback: 'Right: sPESI decides the intermediate subgroup. HR 108, SaO₂ 91% and age 72 each score 0.' },
+          { text: 'A repeat D-dimer to quantify clot burden', feedback: 'D-dimer does not grade PE severity.' },
+        ] },
+      { prompt: 'Her sPESI is 0, but RV/LV is 1.2 and troponin is raised. ESC class?',
+        choices: [
+          { text: 'Low risk; discharge today', feedback: 'Low risk requires normal RV and troponin as well as sPESI 0.' },
+          { text: 'Intermediate-high; give systemic thrombolysis now', feedback: 'Intermediate-high requires sPESI ≥1; ASH also suggests against routine thrombolysis without haemodynamic compromise.' },
+          { text: 'Intermediate-low; admit and anticoagulate', correct: true, feedback: 'Right: ESC places sPESI 0 with abnormal RV or troponin in intermediate-low. Admit, anticoagulate, monitor.' },
+        ] },
+      { prompt: 'Which anticoagulant start fits ASH 2020 for a haemodynamically stable PE with normal renal function?',
+        choices: [
+          { text: 'Apixaban 10 mg bid for 7 days, then 5 mg bid', correct: true, feedback: 'Right: ASH suggests DOACs over VKA; apixaban needs no parenteral lead-in (label dose).' },
+          { text: 'Dabigatran 150 mg twice daily from day 1', feedback: 'Dabigatran needs 5-10 days of parenteral anticoagulation first.' },
+          { text: 'Warfarin alone from day 1, target INR 2.0-3.0', feedback: 'Warfarin needs ≥5 days of heparin overlap and an INR ≥2; DOACs are preferred.' },
+        ] },
+    ],
+    takeaway: 'Score first (Wells 7.5 = high), image when probability is high, then classify severity with sPESI plus RV and troponin: sPESI 0 with abnormal RV or troponin is intermediate-low, not low.',
+    src: ['vt-wells-pe-2000', 'vt-ash-dx-2018', 'vt-esc-pe-2019', 'vt-ash-tx-2020', 'vt-apixaban-label', 'vt-dabigatran-label'],
+  },
+  {
+    id: 'case-vte-dx-2', topic: 'vte-dx', title: 'A teenager on the pill with chest pain', setting: 'Paediatric emergency department, 16 years',
+    steps: [
+      { prompt: 'A 16-year-old girl started a combined oral contraceptive 4 months ago. She has 3 days of pleuritic chest pain and dyspnoea on stairs. Which statement about testing is right?', data: [{ label: 'HR', value: '112/min', flag: 'high' }, { label: 'SaO₂', value: '94% on air', flag: 'low' }, { label: 'BMI', value: '31 kg/m²', flag: 'high' }],
+        choices: [
+          { text: 'PERC is negative because she is under 50', feedback: 'Age is one item; her pulse, saturation and hormone use are all PERC-positive.' },
+          { text: 'A normal D-dimer would exclude PE in a teenager', feedback: 'In children D-dimer lacked utility: 15% with PE had a normal value.' },
+          { text: 'Suspicion is high enough to image directly', correct: true, feedback: 'Right: oestrogen, tachycardia and hypoxaemia make PE likely; adult rules are not validated in children, so image.' },
+        ] },
+      { prompt: 'CTPA shows a right lower lobe segmental PE. BP 114/70 mmHg. Echo shows a normal RV. What is the plan?',
+        choices: [
+          { text: 'Admit and start anticoagulation', correct: true, feedback: 'Right: symptomatic PE in children is anticoagulated (strong recommendation); she is stable with a normal RV.' },
+          { text: 'PICU and systemic thrombolysis', feedback: 'ASH 2018 paediatric guidance reserves thrombolysis for PE with haemodynamic compromise.' },
+          { text: 'No treatment because segmental PE is small', feedback: 'Symptomatic PE in children should be anticoagulated (strong recommendation).' },
+        ] },
+      { prompt: 'After 5 days of LMWH, which oral drug has an FDA paediatric VTE label?',
+        choices: [
+          { text: 'Edoxaban 60 mg daily, as for adults', feedback: 'Edoxaban has no US paediatric VTE indication.' },
+          { text: 'Rivaroxaban, 20 mg daily at ≥50 kg', correct: true, feedback: 'Right: rivaroxaban is labelled for paediatric VTE from birth after ≥5 days of parenteral anticoagulation; EINSTEIN-Jr showed recurrence 1% vs 3%.' },
+          { text: 'Aspirin 81 mg daily', feedback: 'Aspirin does not treat VTE.' },
+        ] },
+      { prompt: 'She asks about contraception and the duration of treatment. What is the best advice?',
+        choices: [
+          { text: 'Keep the pill; it does not affect recurrence', feedback: 'Combined oral contraceptives raised VTE risk 5-fold in MEGA; stop it.' },
+          { text: 'Stop the combined pill; treat about 3 months', correct: true, feedback: 'Right: provoked VTE in children is treated ≤3 months (ASH 2018) and oestrogen is stopped; offer non-oestrogen contraception.' },
+          { text: 'Lifelong anticoagulation after any PE in a teen', feedback: 'Provoked paediatric VTE is treated ≤3 months; unprovoked 6-12 months.' },
+        ] },
+    ],
+    takeaway: 'In a teenager, adult rules (PERC, Wells, D-dimer) do not exclude PE: image on suspicion. Treat provoked VTE about 3 months, stop oestrogen, and know the paediatric DOAC labels.',
+    src: ['vt-biss-2009', 'vt-ash-peds-2018', 'vt-rivaroxaban-label', 'vt-einstein-jr-2020', 'vt-mega-coc-2009', 'vt-perc-2004'],
+  },
+];
+
+/* ═════════════════════════ Topic 2: treatment (TX_BLOCK) */
+const tx: Topic[] = [{
+  id: 'vte-tx',
+  name: 'Treating VTE: drugs, duration, special groups',
+  short: 'VTE tx',
+  pillar: 'thrombosis',
+  hue: 35,
+  icon: 'Pill',
+  oneLiner: 'Pick the drug by patient (DOAC for most; warfarin, LMWH or no DOAC in named exceptions), give 3-6 months to everyone, then decide on extended therapy by what provoked the clot.',
+  bigIdeas: [
+    'Three phases: initial treatment (lead-in doses or parenteral heparin), primary treatment to 3-6 months, then stop or extend.',
+    'DOACs are preferred over warfarin for most patients; apixaban and rivaroxaban start alone with a higher lead-in dose, edoxaban and dabigatran after 5-10 days of heparin.',
+    'Duration follows the provoking factor: a major transient factor means stop at 3 months; unprovoked or persistent factors mean indefinite therapy unless bleeding risk is high.',
+    'Know the exceptions to DOACs: triple-positive APS, mechanical valves, pregnancy and breastfeeding, severe renal failure.',
+    'Prevention is risk-scored: Padua for medical inpatients, Caprini for surgery, Khorana for ambulatory cancer.',
+    'Children: anticoagulate symptomatic VTE, ≤3 months if provoked, and rivaroxaban, dabigatran and apixaban now carry paediatric labels.',
+  ],
+  tools: ['vte-duration', 'prophylaxis-score', 'khorana'],
+  facts: [
+    { title: 'Phases and provoking factors', body: '- Initial treatment: the first days to weeks (DOAC lead-in dose or parenteral heparin).\n- Primary treatment: 3-6 months for everyone.\n- Extended (secondary prevention): beyond primary, without a planned stop.\n- Provoked by a transient factor (surgery, immobilisation, oestrogen, pregnancy) vs provoked by a chronic persistent factor (active cancer, inflammatory disease) vs unprovoked (no identified factor).', src: ['vt-ash-tx-2020'] },
+    { title: 'DOAC regimens for VTE (US labels)', body: '- Apixaban 10 mg bid × 7 days, then 5 mg bid.\n- Rivaroxaban 15 mg bid × 21 days, then 20 mg daily with food.\n- Edoxaban 60 mg daily after 5-10 days of parenteral anticoagulation; 30 mg if CrCl 15-50 mL/min, weight ≤60 kg or certain P-gp inhibitors.\n- Dabigatran 150 mg bid after 5-10 days of parenteral anticoagulation (CrCl >30 mL/min).', src: ['vt-apixaban-label', 'vt-rivaroxaban-label', 'vt-edoxaban-label', 'vt-dabigatran-label'] },
+    { title: 'LMWH and warfarin', body: 'Enoxaparin 1 mg/kg SC q12h, or 1.5 mg/kg daily for inpatients; CrCl <30 mL/min: 1 mg/kg once daily. With warfarin, overlap enoxaparin for at least 5 days and until the INR is therapeutic (target 2.0-3.0). Prophylactic dose 40 mg daily (30 mg if CrCl <30).', src: ['vt-enoxaparin-label'] },
+    { title: 'When not to use a DOAC', body: '- Triple-positive antiphospholipid syndrome: all four DOAC labels say not recommended; use warfarin.\n- Mechanical heart valve: dabigatran is contraindicated (RE-ALIGN: more thromboembolism and bleeding than warfarin).\n- Pregnancy: LMWH; breastfeeding: warfarin, LMWH or UFH, not DOACs.\n- Renal: dabigatran has no dosing at CrCl ≤30; avoid rivaroxaban at CrCl <15.', src: ['vt-apixaban-label', 'vt-dabigatran-label', 'vt-rivaroxaban-label', 'vt-ash-preg-2018'] },
+    { title: 'ASH 2020: setting and drug', body: 'Home treatment over hospital for uncomplicated DVT and for PE at low risk of complications. DOACs over VKA. For breakthrough VTE on therapeutic VKA, LMWH over DOAC.', src: ['vt-ash-tx-2020'] },
+    { title: 'Duration (ASH 2020)', body: '- Primary treatment 3-6 months for all.\n- Provoked by a transient risk factor: stop after primary treatment.\n- Unprovoked, or provoked by a chronic persistent risk factor: indefinite anticoagulation suggested, unless bleeding risk is high.\n- Anticoagulation over aspirin for extended prevention. Prognostic scores and D-dimer are not used routinely to decide.', src: ['vt-ash-tx-2020'] },
+    { title: 'Reduced-dose extended therapy', body: 'After at least 6 months of treatment: apixaban 2.5 mg bid or rivaroxaban 10 mg daily. ASH 2020 and CHEST 2021 accept standard or reduced dose for extended prevention.', src: ['vt-apixaban-label', 'vt-rivaroxaban-label', 'vt-ash-tx-2020', 'vt-chest-2021'] },
+    { title: 'Reperfusion and filters', body: '- PE with haemodynamic compromise: thrombolysis (strong); systemic over catheter-directed.\n- PE with RV dysfunction but stable: anticoagulation alone over routine thrombolysis.\n- Most proximal DVT: anticoagulation alone over adding thrombolysis.\n- No IVC filter added to anticoagulation.', src: ['vt-ash-tx-2020'] },
+    { title: 'Isolated distal DVT and subsegmental PE', body: 'Distal DVT without severe symptoms or risk factors for extension: serial ultrasound over 2 weeks instead of anticoagulation; treat if it extends. Subsegmental PE without proximal DVT and low recurrence risk: clinical surveillance is an option.', src: ['vt-chest-2021'] },
+    { title: 'Superficial vein thrombosis', body: 'Superficial thrombosis ≥5 cm long: fondaparinux 2.5 mg SC daily for 45 days (rivaroxaban 10 mg daily is an alternative).', src: ['vt-chest-2021'] },
+    { title: 'Cancer-associated VTE', updated: 'ASCO 2023', body: '- ASH 2021: DOAC (apixaban, edoxaban, rivaroxaban) over LMWH for the first 3-6 months; continue beyond 6 months while cancer is active.\n- ASCO 2023: LMWH, edoxaban, rivaroxaban or apixaban for at least 6 months; caution with factor Xa inhibitors in gastrointestinal and genitourinary cancers (bleeding).\n- Treat incidental PE like symptomatic PE. Keep a functioning central catheter.', src: ['vt-ash-cancer-2021', 'vt-asco-2023'] },
+    { title: 'Khorana score (ambulatory chemotherapy)', body: 'Stomach or pancreas 2; lung, lymphoma, gynaecologic, bladder or testicular 1; platelets ≥350 ×10⁹/L 1; Hb <100 g/L (10 g/dL) or ESA 1; WBC >11 ×10⁹/L 1; BMI ≥35 1. VTE over 2.5 months: low (0) 0.3-0.8%, intermediate (1-2) 1.8-2%, high (≥3) 6.7-7.1%.', src: ['vt-khorana-2008'] },
+    { title: 'Cancer thromboprophylaxis', body: 'ASCO 2023: Khorana ≥2 starting systemic therapy may be offered apixaban, rivaroxaban or LMWH. Myeloma on thalidomide or lenalidomide: aspirin or LMWH. Up to 4 weeks of LMWH after major abdominal or pelvic cancer surgery.', src: ['vt-asco-2023', 'vt-ash-cancer-2021'] },
+    { title: 'Medical inpatients: Padua and ASH 2018', body: 'Padua ≥4 = high risk (VTE 11.0% without prophylaxis vs 0.3% in low risk). ASH 2018: acutely ill → UFH, LMWH or fondaparinux; LMWH over UFH; LMWH over DOACs (strong); inpatient only, no extended prophylaxis after discharge (strong); mechanical if pharmacological is not possible; none for chronically ill or nursing-home residents.', src: ['vt-padua-2010', 'vt-ash-proph-2018'] },
+    { title: 'Surgical patients: Caprini (ACCP 2012)', body: 'Caprini 0 very low (<0.5%): early ambulation. 1-2 low (~1.5%): mechanical, preferably IPC. 3-4 moderate (~3%): LMWH, low-dose UFH or IPC. ≥5 high (~6%): LMWH or UFH plus mechanical; 4 weeks of LMWH after abdominal or pelvic cancer surgery.', src: ['vt-accp-surg-2012', 'vt-zhou-2018'] },
+    { title: 'Pregnancy (ASH 2018)', body: 'LMWH over UFH (strong), once or twice daily, without routine anti-Xa monitoring. Antepartum prophylaxis after prior unprovoked or hormone-related VTE; postpartum prophylaxis after any prior VTE. Antepartum prophylaxis for antithrombin deficiency with a family history, homozygous FVL or combined thrombophilias; not for heterozygous FVL or prothrombin variant, or protein C/S deficiency, alone.', src: ['vt-ash-preg-2018'] },
+    { title: 'Children (ASH 2018; trials and labels)', updated: 'Labels 2025', body: '- Anticoagulate symptomatic DVT/PE (strong). Provoked: ≤3 months; unprovoked: 6-12 months. LMWH or VKA; thrombolysis only for PE with haemodynamic compromise.\n- Remove a nonfunctioning or unneeded CVAD after a few days of anticoagulation.\n- EINSTEIN-Jr (n=500): rivaroxaban recurrent VTE 1% vs 3%; DIVERSITY (n=267): dabigatran non-inferior.\n- US labels: rivaroxaban from birth and dabigatran capsules from 8 years, after ≥5 days of parenteral therapy; apixaban from birth (2025).', src: ['vt-ash-peds-2018', 'vt-einstein-jr-2020', 'vt-diversity-2021', 'vt-rivaroxaban-label', 'vt-dabigatran-label', 'vt-apixaban-label'] },
+  ],
+  traps: [
+    'Starting dabigatran or edoxaban on day 1: both need 5-10 days of parenteral anticoagulation first; apixaban and rivaroxaban do not.',
+    'Stopping the apixaban 10 mg bid or rivaroxaban 15 mg bid lead-in too early or continuing it too long: 7 days and 21 days.',
+    'Dropping to apixaban 2.5 mg bid before 6 months of full-dose treatment: the reduced dose is for extended prevention only.',
+    'Using a DOAC in triple-positive APS (TRAPS: more arterial events) or with a mechanical valve.',
+    'Placing an IVC filter on top of anticoagulation: ASH suggests anticoagulation alone.',
+    'Giving extended (post-discharge) prophylaxis to medical inpatients: ASH 2018 recommends against it.',
+    'Stopping warfarin-LMWH overlap at day 5 when the INR is still below 2.',
+    'Treating every unprovoked VTE for only 3 months: ASH suggests indefinite therapy unless bleeding risk is high.',
+  ],
+}];
+
+const txQ: Question[] = [
+  { id: 'vte-tx-1', topic: 'vte-tx', stem: 'A 46-year-old man with proximal DVT is discharged on a DOAC that needs no parenteral lead-in. Which regimen matches the US label?', choices: ['Edoxaban 60 mg daily from day 1 without heparin first', 'Dabigatran 150 mg bid from day 1', 'Rivaroxaban 15 mg bid × 21 days, then 20 mg daily', 'Apixaban 5 mg bid from day 1', 'Rivaroxaban 20 mg daily from day 1'], answer: 2, why: 'Rivaroxaban starts with 15 mg twice daily for 21 days, then 20 mg daily with food, with no heparin lead-in. Edoxaban and dabigatran require 5-10 days of parenteral anticoagulation first. Apixaban starts at 10 mg twice daily for 7 days, not 5 mg.', src: ['vt-rivaroxaban-label', 'vt-edoxaban-label', 'vt-dabigatran-label', 'vt-apixaban-label'] },
+  { id: 'vte-tx-2', topic: 'vte-tx', stem: 'A 38-year-old woman had a PE 3 weeks after a cholecystectomy. She has completed 3 months of apixaban and has no other risk factors. What does ASH 2020 suggest?', choices: ['Stop anticoagulation now', 'Continue apixaban 5 mg bid indefinitely', 'Switch to apixaban 2.5 mg bid indefinitely', 'Aspirin 100 mg daily indefinitely'], answer: 0, why: 'VTE provoked by a major transient risk factor (surgery) is treated for the primary period and then stopped. Indefinite therapy, at standard or reduced dose, is suggested for unprovoked VTE or chronic persistent risk factors. ASH suggests anticoagulation over aspirin when extended prevention is wanted, so aspirin is not the alternative.', src: ['vt-ash-tx-2020'] },
+  { id: 'vte-tx-3', topic: 'vte-tx', stem: 'A 61-year-old with unprovoked PE has had 6 months of apixaban 5 mg bid; bleeding risk is low. He wants the lowest effective long-term dose. What fits the label?', choices: ['Apixaban 5 mg once daily', 'Apixaban 2.5 mg once daily', 'Stop; check D-dimer monthly', 'Apixaban 2.5 mg twice daily'], answer: 3, why: 'After at least 6 months of treatment, the label gives apixaban 2.5 mg twice daily to reduce recurrence, and ASH accepts standard or reduced dose for extended therapy. Once-daily apixaban is not a labelled VTE regimen. ASH suggests against routine use of D-dimer to decide duration.', src: ['vt-apixaban-label', 'vt-ash-tx-2020'] },
+  { id: 'vte-tx-4', topic: 'vte-tx', stem: 'A 44-year-old woman with lupus has a DVT. LA, anticardiolipin IgG and anti-β2GPI IgG are all persistently positive. Which long-term anticoagulant is best?', choices: ['Rivaroxaban 20 mg daily', 'Apixaban 5 mg twice daily', 'Warfarin, target INR 2.0-3.0', 'Dabigatran 150 mg twice daily', 'Edoxaban 60 mg daily'], answer: 2, why: 'Triple-positive APS is the setting where DOACs are not recommended (all four labels; EULAR 2019); in TRAPS, rivaroxaban had 19% events vs 3% with warfarin. Warfarin with INR 2-3 is standard for a first venous event. None of the DOAC options is appropriate here.', src: ['vt-traps-2018', 'vt-eular-aps-2019', 'vt-apixaban-label'] },
+  { id: 'vte-tx-5', topic: 'vte-tx', stem: 'A 70-year-old with pancreatic cancer starting chemotherapy has platelets 390 ×10⁹/L, Hb 112 g/L, WBC 8 ×10⁹/L, BMI 23. His Khorana score and the ASCO 2023 view?', choices: ['Score 2; no prophylaxis needed', 'Score 1; aspirin is preferred', 'Score 4; start full therapeutic-dose anticoagulation', 'Score 3; offer apixaban, rivaroxaban or LMWH', 'Score 3; prophylaxis only with LMWH'], answer: 3, why: 'Pancreas scores 2 and platelets ≥350 ×10⁹/L score 1; Hb 112 g/L is not <100, WBC 8 is not >11 and BMI 23 is not ≥35, so the total is 3 (high risk, VTE 6.7-7.1% over 2.5 months). ASCO 2023 allows apixaban, rivaroxaban or LMWH when the score is ≥2. Aspirin is the myeloma-IMiD option, and prophylaxis is not therapeutic-dose anticoagulation.', src: ['vt-khorana-2008', 'vt-asco-2023'] },
+  { id: 'vte-tx-6', topic: 'vte-tx', stem: 'A 79-year-old admitted with pneumonia has heart failure and has been in bed 4 days. No bleeding risk. Padua score and ASH 2018 prophylaxis?', choices: ['Padua 3; no prophylaxis needed', 'Padua 6; LMWH while in hospital only', 'Padua 6; LMWH for 35 days after discharge', 'Padua 6; rivaroxaban 10 mg for 35 days', 'Padua 4; mechanical prophylaxis only'], answer: 1, why: 'Reduced mobility 3, age ≥70 1, heart or respiratory failure 1 and acute infection 1 give 6 (high risk ≥4). ASH 2018 prefers LMWH, given in hospital only, and recommends against extended post-discharge prophylaxis and against DOACs for this purpose. Mechanical methods are for patients who cannot receive anticoagulants.', src: ['vt-padua-2010', 'vt-ash-proph-2018'] },
+  { id: 'vte-tx-7', topic: 'vte-tx', stem: 'A 52-year-old has a 7-cm superficial thrombophlebitis of the great saphenous vein, 10 cm below the saphenofemoral junction. Which treatment fits CHEST?', choices: ['NSAID only for 7 days', 'Apixaban 10 mg bid then 5 mg bid for 3 months', 'IVC filter placement', 'Aspirin 81 mg for 6 weeks', 'Fondaparinux 2.5 mg daily for 45 days'], answer: 4, why: 'Superficial vein thrombosis of at least 5 cm is treated with prophylactic-dose fondaparinux 2.5 mg daily for 45 days (rivaroxaban 10 mg daily as an alternative). Full treatment-dose DOAC is for DVT. NSAIDs alone are for short segments, and filters have no role.', src: ['vt-chest-2021'] },
+  { id: 'vte-tx-8', topic: 'vte-tx', stem: 'A woman with a mechanical mitral valve develops a DVT. She asks to switch from warfarin to dabigatran. What is correct?', choices: ['Switch after 5 days of LMWH', 'Dabigatran is contraindicated with a mechanical valve', 'Switch only if CrCl >50 mL/min', 'Use dabigatran 110 mg bid instead'], answer: 1, why: 'The dabigatran label lists mechanical prosthetic valves as a contraindication because RE-ALIGN showed more thromboembolic and bleeding events than warfarin. No dose or renal threshold makes it acceptable. She continues warfarin.', src: ['vt-dabigatran-label'] },
+  { id: 'vte-tx-9', topic: 'vte-tx', stem: 'A 4-year-old with leukaemia has a symptomatic DVT around a functioning, still-needed PICC. Which plan fits ASH 2018 paediatric guidance?', choices: ['Remove the PICC at once and give no anticoagulation', 'Anticoagulate for 12 months, then remove', 'Keep the PICC; anticoagulate about 3 months', 'Systemic thrombolysis, then LMWH'], answer: 2, why: 'Symptomatic paediatric DVT is anticoagulated; ASH recommends removing a CVAD only when it is nonfunctioning or no longer needed, after a few days of anticoagulation. Provoked paediatric VTE is treated ≤3 months, so 12 months is too long. Thrombolysis is reserved for PE with haemodynamic compromise.', src: ['vt-ash-peds-2018'] },
+  { id: 'vte-tx-10', topic: 'vte-tx', stem: 'A 67-year-old has recurrent DVT while taking warfarin with INRs of 2.4-2.8 over the last 2 months. No cancer has been found yet. What does ASH 2020 suggest?', choices: ['Raise the INR target to 3.0-4.0', 'Switch to LMWH', 'Add an IVC filter to warfarin', 'Add aspirin to warfarin', 'Switch to dabigatran'], answer: 1, why: 'For breakthrough VTE during therapeutic VKA therapy, ASH 2020 suggests LMWH over DOAC therapy; breakthrough on adequate anticoagulation should also prompt a search for cancer or APS. A higher INR target raises bleeding without proven benefit, and ASH suggests against adding a filter. Aspirin is not an anticoagulant strategy for VTE.', src: ['vt-ash-tx-2020'] },
+];
+
+const txF: Flashcard[] = [
+  { id: 'fc-vte-tx-1', topic: 'vte-tx', front: 'Apixaban VTE treatment dose', back: '10 mg bid × 7 days, then 5 mg bid. Extended: 2.5 mg bid after ≥6 months.' },
+  { id: 'fc-vte-tx-2', topic: 'vte-tx', front: 'Rivaroxaban VTE treatment dose', back: '15 mg bid × 21 days, then 20 mg daily with food. Extended: 10 mg daily after ≥6 months.' },
+  { id: 'fc-vte-tx-3', topic: 'vte-tx', front: 'DOACs that need a parenteral lead-in', back: 'Edoxaban and dabigatran: 5-10 days of heparin first.' },
+  { id: 'fc-vte-tx-4', topic: 'vte-tx', front: 'Edoxaban dose reduction criteria', back: '30 mg daily if CrCl 15-50 mL/min, weight ≤60 kg, or certain P-gp inhibitors.' },
+  { id: 'fc-vte-tx-5', topic: 'vte-tx', front: 'Enoxaparin treatment dose', back: '1 mg/kg q12h (or 1.5 mg/kg daily inpatient); CrCl <30: 1 mg/kg daily.' },
+  { id: 'fc-vte-tx-6', topic: 'vte-tx', front: 'Warfarin start for VTE', back: 'Overlap LMWH ≥5 days and until INR therapeutic; target INR 2.0-3.0.' },
+  { id: 'fc-vte-tx-7', topic: 'vte-tx', front: 'Primary treatment phase', back: '3-6 months for everyone with VTE.' },
+  { id: 'fc-vte-tx-8', topic: 'vte-tx', front: 'Duration after VTE provoked by surgery', back: 'Stop after primary treatment (about 3 months).' },
+  { id: 'fc-vte-tx-9', topic: 'vte-tx', front: 'Duration after unprovoked VTE (ASH 2020)', back: 'Indefinite, unless bleeding risk is high; standard or reduced-dose DOAC.' },
+  { id: 'fc-vte-tx-10', topic: 'vte-tx', front: 'Superficial vein thrombosis ≥5 cm', back: 'Fondaparinux 2.5 mg daily for 45 days.' },
+  { id: 'fc-vte-tx-11', topic: 'vte-tx', front: 'Khorana high-risk score', back: '≥3 (6.7-7.1% VTE over 2.5 months); ASCO offers prophylaxis from ≥2.' },
+  { id: 'fc-vte-tx-12', topic: 'vte-tx', front: 'Padua high-risk threshold', back: '≥4 points.' },
+  { id: 'fc-vte-tx-13', topic: 'vte-tx', front: 'Anticoagulants compatible with breastfeeding', back: 'Warfarin, LMWH, UFH (not DOACs).' },
+  { id: 'fc-vte-tx-14', topic: 'vte-tx', front: 'Paediatric provoked VTE duration (ASH 2018)', back: '≤3 months; unprovoked 6-12 months.' },
+];
+
+const txC: CaseFile[] = [
+  {
+    id: 'case-vte-tx-1', topic: 'vte-tx', title: 'Unprovoked DVT: how long, and at what dose?', setting: 'Haematology clinic, adult',
+    steps: [
+      { prompt: 'A 58-year-old man has a first proximal femoral DVT with no surgery, immobility, cancer or hormones. CrCl 85 mL/min, weight 82 kg. Which start is labelled without heparin?', data: [{ label: 'CrCl', value: '85 mL/min' }, { label: 'Platelets', value: '240 ×10⁹/L' }],
+        choices: [
+          { text: 'Edoxaban 60 mg daily from today, without heparin', feedback: 'Edoxaban needs 5-10 days of parenteral anticoagulation first.' },
+          { text: 'Apixaban 10 mg bid × 7 days, then 5 mg bid', correct: true, feedback: 'Right: apixaban (and rivaroxaban) start with a lead-in dose and no heparin.' },
+          { text: 'Warfarin 5 mg daily, INR 2-3, no heparin', feedback: 'Warfarin alone is prothrombotic early and needs ≥5 days of heparin overlap.' },
+        ] },
+      { prompt: 'At 1 month his GP asks for thrombophilia testing "to decide duration". What does ASH 2023 say?',
+        choices: [
+          { text: 'Test; a positive result means indefinite therapy', feedback: 'After unprovoked VTE indefinite therapy is already suggested, so results do not change management.' },
+          { text: 'Do not test; it would not change care', correct: true, feedback: 'Right: ASH 2023 suggests against testing after unprovoked VTE. Testing is also distorted by acute thrombosis and anticoagulants.' },
+          { text: 'Test protein C and S now, on apixaban', feedback: 'DOACs falsely raise clot-based protein C and S; acute thrombosis lowers them too.' },
+        ] },
+      { prompt: 'At 6 months he is well, bleeding risk is low, and he prefers a lower dose. What next?',
+        choices: [
+          { text: 'Stop; the clot has resolved on ultrasound', feedback: 'Residual vein findings do not decide duration; unprovoked VTE carries ongoing recurrence risk.' },
+          { text: 'Aspirin 100 mg daily instead', feedback: 'ASH suggests anticoagulation over aspirin for extended prevention.' },
+          { text: 'Apixaban 2.5 mg bid, reviewed yearly', correct: true, feedback: 'Right: after ≥6 months, apixaban 2.5 mg bid is labelled for extended prevention; review bleeding risk at least yearly.' },
+        ] },
+      { prompt: 'He asks whether a D-dimer or a recurrence score could tell him he can stop. What does ASH 2020 suggest?',
+        choices: [
+          { text: 'Stop if D-dimer is normal 1 month off therapy', feedback: 'ASH 2020 suggests against routine use of D-dimer to guide duration.' },
+          { text: 'Neither; decide on cause and bleeding risk', correct: true, feedback: 'Right: duration is decided by what provoked the VTE and by bleeding risk, reviewed over time.' },
+          { text: 'Use a prognostic score; stop if it is low', feedback: 'ASH 2020 suggests against routine prognostic scores to decide duration.' },
+        ] },
+    ],
+    takeaway: 'Unprovoked VTE: DOAC with lead-in, no thrombophilia testing, then indefinite therapy with a reduced dose (apixaban 2.5 mg bid or rivaroxaban 10 mg) after 6 months if bleeding risk allows.',
+    src: ['vt-apixaban-label', 'vt-edoxaban-label', 'vt-ash-tx-2020', 'vt-ash-thromboph-2023', 'vt-khider-2022'],
+  },
+  {
+    id: 'case-vte-tx-2', topic: 'vte-tx', title: 'A swollen arm on chemotherapy', setting: 'Paediatric oncology ward, 6 years',
+    steps: [
+      { prompt: 'A 6-year-old (21 kg) with acute lymphoblastic leukaemia has a swollen, painful left arm. A PICC in that arm is working and still needed for chemotherapy. Doppler shows thrombus in the brachial and axillary veins.', data: [{ label: 'Platelets', value: '95 ×10⁹/L', flag: 'low' }, { label: 'Fibrinogen', value: '1.6 g/L (160 mg/dL)', flag: 'low' }],
+        choices: [
+          { text: 'Observe; catheter clots resolve alone', feedback: 'ASH 2018 recommends anticoagulation for symptomatic paediatric DVT.' },
+          { text: 'Anticoagulate with LMWH; keep the PICC', correct: true, feedback: 'Right: symptomatic paediatric DVT is anticoagulated, and a functioning, still-needed catheter can stay.' },
+          { text: 'Remove the PICC today, then anticoagulate', feedback: 'Removal is for nonfunctioning or unneeded catheters, after a few days of anticoagulation.' },
+        ] },
+      { prompt: 'After 5 days of LMWH the family asks for an oral drug. Which option is labelled for children?',
+        choices: [
+          { text: 'Edoxaban, weight-based', feedback: 'Edoxaban has no US paediatric VTE label.' },
+          { text: 'Rivaroxaban, weight-based', correct: true, feedback: 'Right: rivaroxaban is labelled from birth after ≥5 days of parenteral therapy; EINSTEIN-Jr found recurrence 1% vs 3%.' },
+          { text: 'Dabigatran capsules, adult dosing', feedback: 'Dabigatran capsules are labelled from 8 years; she is 6.' },
+        ] },
+      { prompt: 'How long should treatment last?',
+        choices: [
+          { text: '6-12 months, as for unprovoked VTE', feedback: 'This VTE is provoked by the catheter.' },
+          { text: 'Lifelong while she has leukaemia', feedback: 'Paediatric guidance gives ≤3 months for provoked VTE.' },
+          { text: 'About 3 months, provoked by the catheter', correct: true, feedback: 'Right: ASH 2018 suggests ≤3 months for provoked paediatric VTE; reassess if the catheter remains and symptoms recur.' },
+        ] },
+      { prompt: 'Two weeks later her platelets fall to 30 ×10⁹/L after a chemotherapy block. What is the main issue?', data: [{ label: 'Platelets', value: '30 ×10⁹/L', flag: 'low' }],
+        choices: [
+          { text: 'Bleeding risk on full anticoagulation', correct: true, feedback: 'Right: severe thrombocytopenia raises bleeding risk on therapeutic anticoagulation; plan dosing with haematology.' },
+          { text: 'Heparin-induced thrombocytopenia is proven', feedback: 'A fall that follows chemotherapy has an obvious cause; HIT needs a 4Ts assessment and testing.' },
+          { text: 'Rivaroxaban must be doubled', feedback: 'Thrombocytopenia never calls for more anticoagulant.' },
+        ] },
+    ],
+    takeaway: 'Catheter DVT in a child: anticoagulate, keep a functioning needed line, treat about 3 months, and use labelled paediatric options (LMWH, rivaroxaban from birth, dabigatran from 8 years).',
+    src: ['vt-ash-peds-2018', 'vt-rivaroxaban-label', 'vt-einstein-jr-2020', 'vt-dabigatran-label'],
+  },
+];
+
+/* ═════════════════════════ Topic 3: thrombophilia and APS (TH_BLOCK) */
+const th: Topic[] = [{
+  id: 'thrombophilia',
+  name: 'Thrombophilia and antiphospholipid syndrome',
+  short: 'Thrombophilia',
+  pillar: 'thrombosis',
+  hue: 15,
+  icon: 'Dna',
+  oneLiner: 'Test only when the result changes management, test at the right time with the right assay, read risks as absolute numbers, and classify APS with the 2023 weighted criteria.',
+  bigIdeas: [
+    'Inherited thrombophilias raise relative risk but usually modestly: heterozygous FVL about 4-fold, prothrombin G20210A about 3-fold; homozygous FVL about 11-fold, not 50-100-fold.',
+    'Absolute risk is what patients live with: deficiencies of antithrombin, protein C and protein S carry about 1.5-1.9% per year in affected relatives, FVL and prothrombin variant under 0.5% per year.',
+    'Test only when results change care (ASH 2023): not after unprovoked or surgery-provoked VTE; yes after VTE provoked by pregnancy, oestrogen or a nonsurgical major transient factor.',
+    'Timing and drug matter: acute thrombosis, heparin, warfarin, DOACs, pregnancy and oestrogen all distort functional assays; DNA tests are immune.',
+    'APS is classified with the 2023 ACR/EULAR criteria: an entry criterion, then at least 3 clinical and 3 laboratory points, counting the highest weight in each domain.',
+    'Thrombotic APS is treated with warfarin; DOACs fail in triple-positive and arterial APS.',
+  ],
+  tools: ['inherited-risk', 'thrombophilia-timing', 'aps-classifier'],
+  facts: [
+    { title: 'Definitions', body: '- Thrombophilia: an inherited or acquired tendency to venous thrombosis.\n- Factor V Leiden (FVL): F5 variant that makes factor Va resistant to cleavage by activated protein C (APC resistance).\n- Prothrombin G20210A: variant in the 3′ untranslated region that raises prothrombin levels.\n- Antithrombin (AT), protein C (PC) and protein S (PS) deficiency: loss of natural anticoagulants; type I low level, type II low function.\n- Antiphospholipid antibodies (aPL): lupus anticoagulant (LA, clot-based), anticardiolipin (aCL) and anti-β2-glycoprotein I (anti-β2GPI, ELISA).', src: ['vt-bsh-2022', 'vt-khider-2022'] },
+    { title: 'Mechanism in two lines', body: 'Antithrombin neutralises thrombin and factor Xa, and heparin accelerates it. Thrombin bound to thrombomodulin activates protein C, which with its cofactor protein S inactivates factors Va and VIIIa; FVL resists this switch-off.', src: ['vt-khider-2022', 'vt-bsh-2022'] },
+    { title: 'Relative risk of a first VTE (pooled, 11,239 cases)', updated: 'Corrects old app', body: '- FVL heterozygous OR 4.22; homozygous OR 11.45 (95% CI 6.79-19.29).\n- Prothrombin G20210A heterozygous OR 2.79; homozygous OR 6.74.\n- Double heterozygous (FVL + prothrombin) OR 3.42.\nThe often-quoted "50-100-fold" for homozygous FVL is not supported by this meta-analysis.', src: ['vt-simone-2013'] },
+    { title: 'Absolute risk in affected relatives', body: 'First VTE per year in thrombophilic relatives: AT deficiency 1.77%, PC 1.52%, PS 1.90%, FVL 0.49%, prothrombin G20210A 0.34%. After a first VTE, recurrence in AT/PC/PS-deficient relatives was 19% at 2 years and 55% at 10 years.', src: ['vt-lijfering-2009'] },
+    { title: 'Recurrence after a first VTE (ASH 2023 pooled RR)', body: 'AT deficiency 2.07; PC 2.13; PS 1.30; FVL heterozygous 1.36; FVL homozygous 2.10; prothrombin heterozygous 1.34; antiphospholipid antibodies 1.92. Most inherited defects change recurrence little, which is why testing rarely changes duration.', src: ['vt-ash-thromboph-2023'] },
+    { title: 'Oestrogen-containing contraception', body: '- Combined oral contraceptives: VTE OR 5.0 vs non-use; highest in the first months. Levonorgestrel 3.6, gestodene 5.6, drospirenone 6.3, cyproterone 6.8, desogestrel 7.3 (MEGA).\n- Per 10,000 women per year: about 2 without hormonal contraception, 5-7 on levonorgestrel/norethisterone/norgestimate pills, 9-12 on drospirenone/gestodene/desogestrel (EMA).\n- FVL carrier on an oral contraceptive: RR 34.7 vs non-carrier non-user.', src: ['vt-mega-coc-2009', 'vt-ema-chc-2014', 'vt-vandenbroucke-1994'] },
+    { title: 'Pregnancy and thrombophilia (absolute risk)', body: 'Antepartum / postpartum VTE: AT deficiency 7.3% / 11.1%; PC 3.2% / 5.4%; PS 0.9% / 4.2%; FVL homozygous 2.8% / 2.8%; FVL heterozygous 0.4% / 2.0%; prothrombin heterozygous 0.0% / 0.9%. Pregnancy ORs: FVL homozygous 35.8, prothrombin homozygous 21.1, compound 21.2, AT 9.5, PC 9.3, PS 7.0, FVL heterozygous 6.4, prothrombin heterozygous 5.1.', src: ['vt-croles-2017'] },
+    { title: 'Acquired thrombophilic states', body: 'Antiphospholipid syndrome, active cancer, oestrogen therapy, pregnancy and the puerperium are the acquired states graded in the sources used here. Paroxysmal nocturnal haemoglobinuria, myeloproliferative neoplasms (JAK2 V617F) and nephrotic syndrome are other recognised causes, often at unusual sites.', src: ['vt-ash-thromboph-2023', 'vt-ash-cancer-2021', 'vt-mega-coc-2009', 'vt-croles-2017'] },
+    { title: 'Whom to test (ASH 2023)', updated: 'ASH 2023', body: '- Do not test after unprovoked VTE (indefinite therapy is suggested anyway) or after surgery-provoked VTE.\n- Test after VTE provoked by a nonsurgical major transient factor, pregnancy/postpartum or combined oral contraceptives: a thrombophilia found favours indefinite anticoagulation.\n- Relatives: test for a known familial AT, PC or PS deficiency, not for FVL or prothrombin variant alone.\n- Strong recommendation against testing the general population before starting COCs.', src: ['vt-ash-thromboph-2023'] },
+    { title: 'When and how to test (BSH 2022)', body: '- Test AT, PC and PS only after 3 months of anticoagulation for acute thrombosis.\n- Heparin lowers AT; VKA lowers PC and PS; recent thrombosis lowers AT and PS; pregnancy, the puerperium and oral oestrogen lower PS.\n- Anti-Xa DOACs overestimate FXa-based AT assays, dabigatran FIIa-based ones; DOACs and heparin falsely raise clot-based PC and PS.\n- Measure PS as free PS antigen; chromogenic PC and DNA tests are unaffected by DOACs.', src: ['vt-bsh-2022', 'vt-khider-2022'] },
+    { title: 'Lupus anticoagulant: method and anticoagulants', body: 'ISTH 2020 keeps two test systems, dRVVT and an LA-sensitive (silica) aPTT, each with screen, mix and confirm. Anticoagulants cause false-positive and false-negative LA: avoid testing on therapeutic UFH; mixing does not rescue VKA samples; on a DOAC, test ≥48 h after the last dose or use a DOAC neutraliser. Confirm any positive after 12 weeks.', src: ['vt-isth-la-2020', 'vt-favaloro-2022'] },
+    { title: 'Sydney 2006 criteria (revised Sapporo)', body: '≥1 clinical criterion (vascular thrombosis; ≥1 unexplained fetal death ≥10 weeks; ≥1 premature birth <34 weeks for eclampsia, severe preeclampsia or placental insufficiency; ≥3 consecutive unexplained losses <10 weeks) plus ≥1 laboratory criterion on ≥2 occasions ≥12 weeks apart: LA; aCL IgG/IgM >40 GPL/MPL or >99th percentile; anti-β2GPI IgG/IgM >99th percentile.', src: ['vt-sydney-2006'] },
+    { title: '2023 ACR/EULAR APS classification', updated: 'New 2023', body: 'Entry: a positive aPL test within 3 years of an aPL-associated clinical criterion. Then score 6 clinical domains (macrovascular VTE, macrovascular arterial, microvascular, obstetric, cardiac valve, thrombocytopenia) and 2 laboratory domains (LA; aCL/anti-β2GPI ELISA), counting only the highest weight in each domain. Classified as APS with ≥3 clinical AND ≥3 laboratory points.', src: ['vt-aps-2023'] },
+    { title: '2023 weights to remember', body: '- VTE 3 points (1 if a high-risk VTE profile explains it); arterial 4 (2 with a high-risk CVD profile).\n- Microvascular suspected 2, established 5; valve thickening 2, vegetation 4; thrombocytopenia 20-130 ×10⁹/L 2.\n- LA once 1, persistent 5. ELISA: IgM moderate/high 1; IgG moderate (40-79 units) 4; IgG high (≥80) 5; IgG high for both aCL and anti-β2GPI 7.\n- Specificity 99% vs 86% for Sydney; sensitivity 84% vs 99%.', src: ['vt-aps-2023'] },
+    { title: 'Treating thrombotic APS (EULAR 2019)', body: '- First unprovoked venous event: VKA, INR 2-3, long term.\n- Arterial event: VKA INR 2-3 or 3-4 (bleeding risk decides); DOACs not for arterial APS.\n- Rivaroxaban should not be used in triple positivity; all DOAC labels say not recommended in triple-positive APS.\n- High-risk aPL profile (persistent LA, double or triple positivity, or persistently high titres) without thrombosis: aspirin 75-100 mg daily.', src: ['vt-eular-aps-2019', 'vt-apixaban-label'] },
+    { title: 'TRAPS trial', body: 'Triple-positive APS: rivaroxaban 20 mg vs warfarin (INR target 2.5). Stopped early after 120 patients: events 19% vs 3%; arterial thromboembolism 12% (4 strokes, 3 MIs) vs 0; major bleeding 7% vs 3%.', src: ['vt-traps-2018'] },
+    { title: 'Obstetric and catastrophic APS', body: 'Obstetric APS: low-dose aspirin plus prophylactic-dose heparin. Thrombotic APS in pregnancy: low-dose aspirin plus therapeutic-dose heparin (switch from warfarin). Catastrophic APS: glucocorticoids, heparin and plasma exchange or IVIG.', src: ['vt-eular-aps-2019'] },
+  ],
+  traps: [
+    'Quoting homozygous FVL as "50-100-fold": the pooled OR for a first VTE is 11.45.',
+    'Testing protein C or S on warfarin, or protein S in pregnancy or on oestrogen: all give false lows.',
+    'Testing antithrombin with an FXa-based assay on apixaban or rivaroxaban: it reads falsely normal and misses deficiency.',
+    'Sending a thrombophilia panel during acute thrombosis or after unprovoked VTE: ASH 2023 suggests no testing after unprovoked VTE, and acute results mislead.',
+    'Diagnosing APS on a single positive aPL: persistence ≥12 weeks is required, and the 2023 criteria need ≥3 points in each of clinical and laboratory domains.',
+    'Adding weights within a domain: count only the highest-weighted item per domain.',
+    'Switching a triple-positive or arterial APS patient to a DOAC for convenience.',
+    'Listing dRVVT and the silica clotting time as the two LA systems: ISTH 2020 specifies dRVVT plus an LA-sensitive aPTT (silica activator preferred).',
+  ],
+}];
+
+const thQ: Question[] = [
+  { id: 'thrombophilia-1', topic: 'thrombophilia', stem: 'A 45-year-old man has a first unprovoked PE and has started apixaban. His internist orders a full thrombophilia panel. What does ASH 2023 suggest?', choices: ['Test now; results set the duration', 'Test after 3 months of apixaban, then decide', 'No testing; results would not change care', 'Test FVL only; it decides the DOAC dose'], answer: 2, why: 'After unprovoked VTE, ASH 2020 already suggests indefinite anticoagulation, so ASH 2023 suggests against thrombophilia testing: results would not change management. Testing now would also be distorted by acute thrombosis and the DOAC. No thrombophilia result sets a DOAC dose.', src: ['vt-ash-thromboph-2023', 'vt-ash-tx-2020'] },
+  { id: 'thrombophilia-2', topic: 'thrombophilia', stem: 'A 23-year-old woman had a DVT 2 months after starting a combined pill and is on rivaroxaban. Antithrombin by a FXa-based chromogenic assay is 98%. How should you read it?', choices: ['Normal; AT deficiency is excluded', 'Unreliable; rivaroxaban overestimates FXa-based AT', 'Falsely low; repeat after stopping', 'Normal, since chromogenic assays are immune to DOACs'], answer: 1, why: 'Anti-Xa DOACs inhibit the FXa in a FXa-based AT assay, so residual FXa is lower and AT reads falsely high or normal, which can mask deficiency. Use a FIIa-based assay or test off the drug. Not every chromogenic assay is immune: the target enzyme matters. ASH 2023 does favour testing here, because COC-provoked VTE plus a thrombophilia favours indefinite therapy.', src: ['vt-khider-2022', 'vt-bsh-2022', 'vt-ash-thromboph-2023'] },
+  { id: 'thrombophilia-3', topic: 'thrombophilia', stem: 'Which estimate of the relative risk of a first VTE in a homozygous factor V Leiden carrier is supported by the 2013 pooled analysis of 11,239 cases?', choices: ['About 2-fold', 'About 4-fold', 'About 11-fold', 'About 50-100-fold', 'About 200-fold'], answer: 2, why: 'Simone 2013 reported OR 11.45 (95% CI 6.79-19.29) for homozygous FVL and 4.22 for heterozygous carriers. The 50-100-fold figure in older teaching is not supported by this pooled analysis. About 2-fold is closer to the recurrence RR (2.10), not the first-event risk.', src: ['vt-simone-2013', 'vt-ash-thromboph-2023'] },
+  { id: 'thrombophilia-4', topic: 'thrombophilia', stem: 'A 30-year-old at 26 weeks of gestation has free protein S antigen of 38%. She has no personal history of VTE. What is the best interpretation?', choices: ['Protein S deficiency; start LMWH', 'Expected fall in pregnancy; do not diagnose now', 'Type II deficiency; check PS activity', 'Lab error; free PS rises in pregnancy'], answer: 1, why: 'Pregnancy and the puerperium lower protein S, so a low value in pregnancy cannot diagnose deficiency (BSH 2022); retest well after delivery and off oestrogen if it matters. Starting LMWH on this result is not indicated, and ASH 2018 suggests against antepartum prophylaxis even for confirmed PS deficiency without prior VTE. Free PS falls, not rises, in pregnancy.', src: ['vt-bsh-2022', 'vt-ash-preg-2018'] },
+  { id: 'thrombophilia-5', topic: 'thrombophilia', stem: 'A 36-year-old has a DVT with no high-risk VTE profile. LA is positive on two occasions 14 weeks apart; aCL and anti-β2GPI are negative. Under 2023 ACR/EULAR criteria (entry met), what is the classification?', choices: ['Not APS: only one laboratory domain is positive', 'APS: 3 clinical and 5 laboratory points', 'Not APS: needs an obstetric criterion too', 'APS only if aCL is also positive', 'Not APS: clinical points total 1'], answer: 1, why: 'VTE without a high-risk VTE profile scores 3 (clinical ≥3), and persistent LA scores 5 (laboratory ≥3), so she meets the 2023 classification. One laboratory domain is enough if it reaches 3 points. VTE scores 1 only when a high-risk VTE profile explains the event, and no obstetric criterion is required.', src: ['vt-aps-2023'] },
+  { id: 'thrombophilia-6', topic: 'thrombophilia', stem: 'A 41-year-old with triple-positive APS and prior DVT is on warfarin with stable INRs. She asks to switch to rivaroxaban. Best answer?', choices: ['Switch; DOACs equal warfarin in APS', 'Switch to apixaban instead', 'Stay on warfarin', 'Switch to dabigatran if CrCl >50'], answer: 2, why: 'In TRAPS, triple-positive patients on rivaroxaban had 19% events vs 3% on warfarin, with strokes and MIs; EULAR 2019 says rivaroxaban should not be used in triple positivity, and all four DOAC labels say DOACs are not recommended in triple-positive APS. Swapping to another DOAC does not avoid the problem.', src: ['vt-traps-2018', 'vt-eular-aps-2019', 'vt-apixaban-label'] },
+  { id: 'thrombophilia-7', topic: 'thrombophilia', stem: 'A 26-year-old has had three consecutive unexplained losses at 7-9 weeks with persistently positive LA, and no thrombosis. She is pregnant again. What does EULAR 2019 recommend?', choices: ['No treatment until 12 weeks', 'Low-dose aspirin plus prophylactic-dose heparin', 'Therapeutic-dose LMWH alone', 'Warfarin, INR 2-3', 'Hydroxychloroquine alone from before conception onward'], answer: 1, why: 'Obstetric APS without prior thrombosis is treated with low-dose aspirin plus prophylactic-dose heparin. Therapeutic-dose heparin with aspirin is for thrombotic APS in pregnancy. Warfarin is teratogenic in early pregnancy and is replaced by heparin.', src: ['vt-eular-aps-2019'] },
+  { id: 'thrombophilia-8', topic: 'thrombophilia', stem: 'A 19-year-old’s sister has antithrombin deficiency and had a VTE at 22. The 19-year-old wants a combined pill. What does ASH 2023 suggest?', choices: ['No testing; prescribe the pill', 'Test for antithrombin deficiency', 'Test FVL and prothrombin only', 'Test the full panel including LA', 'Test only if she becomes pregnant'], answer: 1, why: 'ASH 2023 supports testing relatives for a known familial AT, PC or PS deficiency, because a positive result changes contraceptive and pregnancy decisions; affected relatives have about 1.8% VTE per year. Testing the general population before COCs is strongly discouraged, but this is a targeted family test. FVL or prothrombin testing would not detect her family’s defect.', src: ['vt-ash-thromboph-2023', 'vt-lijfering-2009'] },
+  { id: 'thrombophilia-9', topic: 'thrombophilia', stem: 'A patient on apixaban needs lupus anticoagulant testing and cannot stop anticoagulation. What is the best approach?', choices: ['Test on the trough sample without adjustment', 'Mix with normal plasma to dilute the drug', 'Test ≥48 h after the last dose or use a DOAC neutraliser', 'Use a silica clotting time instead of the aPTT'], answer: 2, why: 'DOACs cause false-positive LA results; ISTH 2020 advises testing at least 48 hours after the last dose or considering DOAC neutralisers, which should not be used on VKA or heparin samples. Mixing does not reliably remove drug effect, and swapping the aPTT for another clot-based test does not avoid interference.', src: ['vt-favaloro-2022', 'vt-isth-la-2020'] },
+  { id: 'thrombophilia-10', topic: 'thrombophilia', stem: 'A 34-year-old with a persistently positive LA and IgG aCL of 85 units had a stroke without vascular risk factors. Under 2023 ACR/EULAR criteria, what are her laboratory points?', choices: ['10 (LA 5 + aCL 5)', '5 (highest single item)', '7 (aCL and anti-β2GPI high)', '12 (all items added)'], answer: 0, why: 'The two laboratory domains are scored separately: persistent LA (D7) scores 5 and high-titre IgG aCL ≥80 units (D8) scores 5, so laboratory points total 10. The "highest weight" rule applies within each domain, not across domains. The weight of 7 needs both aCL and anti-β2GPI IgG high.', src: ['vt-aps-2023'] },
+];
+
+const thF: Flashcard[] = [
+  { id: 'fc-thrombophilia-1', topic: 'thrombophilia', front: 'Factor V Leiden', back: 'F5 variant: factor Va resists cleavage by activated protein C (APC resistance).' },
+  { id: 'fc-thrombophilia-2', topic: 'thrombophilia', front: 'Prothrombin G20210A', back: '3′ UTR variant that raises prothrombin levels.' },
+  { id: 'fc-thrombophilia-3', topic: 'thrombophilia', front: 'First-VTE OR: FVL heterozygous vs homozygous', back: '4.22 vs 11.45 (not 50-100).' },
+  { id: 'fc-thrombophilia-4', topic: 'thrombophilia', front: 'First-VTE OR: prothrombin G20210A heterozygous', back: '2.79 (homozygous 6.74).' },
+  { id: 'fc-thrombophilia-5', topic: 'thrombophilia', front: 'Annual VTE risk in AT/PC/PS-deficient relatives', back: 'About 1.5-1.9% per year (AT 1.77, PC 1.52, PS 1.90).' },
+  { id: 'fc-thrombophilia-6', topic: 'thrombophilia', front: 'Combined oral contraceptive VTE risk (MEGA)', back: 'OR 5.0 vs non-use; highest in the first months.' },
+  { id: 'fc-thrombophilia-7', topic: 'thrombophilia', front: 'FVL carrier on an oral contraceptive', back: 'RR 34.7 vs non-carrier non-user.' },
+  { id: 'fc-thrombophilia-8', topic: 'thrombophilia', front: 'When to test AT, PC, PS after acute VTE (BSH)', back: 'After 3 months of anticoagulation, off interfering drugs.' },
+  { id: 'fc-thrombophilia-9', topic: 'thrombophilia', front: 'Best protein S test', back: 'Free PS antigen (unaffected by DOACs).' },
+  { id: 'fc-thrombophilia-10', topic: 'thrombophilia', front: 'Two LA test systems (ISTH 2020)', back: 'dRVVT and an LA-sensitive (silica) aPTT.' },
+  { id: 'fc-thrombophilia-11', topic: 'thrombophilia', front: '2023 APS classification threshold', back: 'Entry criterion, then ≥3 clinical AND ≥3 laboratory points.' },
+  { id: 'fc-thrombophilia-12', topic: 'thrombophilia', front: '2023 APS: persistent LA weight', back: '5 points (single positive LA 1).' },
+  { id: 'fc-thrombophilia-13', topic: 'thrombophilia', front: 'APS persistence interval', back: 'Positive on ≥2 occasions at least 12 weeks apart.' },
+  { id: 'fc-thrombophilia-14', topic: 'thrombophilia', front: 'Anticoagulant for triple-positive thrombotic APS', back: 'Warfarin, INR 2-3 (DOACs not recommended).' },
+];
+
+const thC: CaseFile[] = [
+  {
+    id: 'case-thrombophilia-1', topic: 'thrombophilia', title: 'DVT on the pill: test or not?', setting: 'Thrombosis clinic, adult',
+    steps: [
+      { prompt: 'A 24-year-old woman had a proximal DVT 3 months after starting a desogestrel combined pill. No other risk factors. She is on rivaroxaban 20 mg and has stopped the pill. Does ASH 2023 support thrombophilia testing?',
+        choices: [
+          { text: 'Yes: a thrombophilia would favour indefinite therapy', correct: true, feedback: 'Right: for COC-provoked VTE, ASH 2023 suggests testing, and indefinite therapy if a thrombophilia is found.' },
+          { text: 'No: hormone-provoked VTE is always 3 months', feedback: 'ASH 2023 singles out COC- and pregnancy-provoked VTE as settings where testing can change duration.' },
+          { text: 'No: testing is only for unprovoked VTE', feedback: 'The reverse: ASH 2023 suggests against testing after unprovoked VTE.' },
+        ] },
+      { prompt: 'Which tests can be sent today while she takes rivaroxaban?', data: [{ label: 'Rivaroxaban', value: '20 mg daily' }],
+        choices: [
+          { text: 'FVL and prothrombin genotypes, free PS antigen', correct: true, feedback: 'Right: DNA tests and free PS antigen are unaffected by DOACs. Clot-based PC/PS and FXa-based AT are not reliable on rivaroxaban.' },
+          { text: 'Clot-based protein C and S activity', feedback: 'DOACs falsely raise clot-based PC and PS, which can hide a deficiency.' },
+          { text: 'Lupus anticoagulant by dRVVT', feedback: 'DOACs cause false-positive LA: test ≥48 h off drug or use a neutraliser.' },
+        ] },
+      { prompt: 'She is heterozygous for FVL. Antithrombin by a FIIa-based assay, chromogenic PC and free PS are normal. How does the 34.7 relative risk apply to her?', data: [{ label: 'FVL', value: 'Heterozygous', flag: 'high' }],
+        choices: [
+          { text: 'Pill plus FVL: about 35-fold risk', correct: true, feedback: 'Right: Vandenbroucke found RR 34.7 for carriers on the pill vs non-carriers not on it: oestrogen-containing contraception should be avoided.' },
+          { text: 'It means a 34.7% chance of recurrence', feedback: 'A relative risk is not an absolute risk.' },
+          { text: 'It applies only to homozygous carriers', feedback: 'The 34.7 compared FVL carriers on the pill with non-carriers not on it; it was not limited to homozygotes.' },
+        ] },
+      { prompt: 'What is the duration decision now?',
+        choices: [
+          { text: 'Stop at 3 months; heterozygous FVL changes nothing', feedback: 'ASH 2023 suggests indefinite therapy when a thrombophilia is found after COC-provoked VTE.' },
+          { text: 'Indefinite anticoagulation, reviewed yearly', correct: true, feedback: 'Right: ASH 2023 favours indefinite therapy here; bleeding risk and her preferences are reviewed over time, and she needs non-oestrogen contraception.' },
+          { text: 'Aspirin after 3 months instead', feedback: 'ASH 2020 suggests anticoagulation over aspirin for extended prevention.' },
+        ] },
+    ],
+    takeaway: 'Test only where results change care (COC- or pregnancy-provoked VTE), send only drug-immune assays on a DOAC, and turn relative risks into decisions: no oestrogen, and indefinite therapy if a thrombophilia is found.',
+    src: ['vt-ash-thromboph-2023', 'vt-khider-2022', 'vt-bsh-2022', 'vt-vandenbroucke-1994', 'vt-ash-tx-2020'],
+  },
+  {
+    id: 'case-thrombophilia-2', topic: 'thrombophilia', title: 'A stroke at 34 with a long aPTT', setting: 'Stroke unit, adult',
+    steps: [
+      { prompt: 'A 34-year-old woman with no vascular risk factors has an ischaemic stroke. Before heparin, the aPTT is prolonged and does not correct on mixing. What do you send?', data: [{ label: 'aPTT', value: '48 s (ref 25-35)', flag: 'high' }, { label: 'Platelets', value: '112 ×10⁹/L', flag: 'low' }],
+        choices: [
+          { text: 'LA (dRVVT + LA-sensitive aPTT), aCL and anti-β2GPI', correct: true, feedback: 'Right: the full aPL profile, before anticoagulation distorts the LA.' },
+          { text: 'Factor VIII inhibitor screen only', feedback: 'An inhibitor bleeds; she clotted. Test aPL.' },
+          { text: 'Protein C and S levels now', feedback: 'Natural anticoagulants are not arterial risk factors and are distorted in the acute phase.' },
+        ] },
+      { prompt: 'LA is positive and IgG aCL is 85 units; both are positive again 13 weeks later. Anti-β2GPI is negative. Score her (entry criterion met).',
+        choices: [
+          { text: 'Clinical 6, laboratory 10: APS', correct: true, feedback: 'Right: arterial thrombosis without a high-risk CVD profile 4 + thrombocytopenia 20-130 ×10⁹/L 2 = 6; persistent LA 5 + IgG aCL ≥80 units 5 = 10.' },
+          { text: 'Clinical 4, laboratory 5: APS', feedback: 'Thrombocytopenia (D6) adds 2, and LA and ELISA are separate domains, both counted.' },
+          { text: 'Not APS: anti-β2GPI is negative', feedback: 'One ELISA can carry the D8 domain; anti-β2GPI is not required.' },
+        ] },
+      { prompt: 'Which long-term antithrombotic fits EULAR 2019?',
+        choices: [
+          { text: 'Apixaban 5 mg twice daily, long term', feedback: 'DOACs are not recommended for arterial APS; TRAPS showed excess strokes on rivaroxaban.' },
+          { text: 'Warfarin, INR 2-3 or 3-4 by bleeding risk', correct: true, feedback: 'Right: EULAR gives VKA for arterial events, INR 2-3 or 3-4 depending on bleeding and recurrence risk.' },
+          { text: 'Aspirin 100 mg daily alone, lifelong', feedback: 'Aspirin alone is primary prophylaxis for high-risk aPL profiles without thrombosis.' },
+        ] },
+      { prompt: 'Two years later she is planning pregnancy. What is the plan once pregnant?',
+        choices: [
+          { text: 'Continue warfarin; add aspirin', feedback: 'Warfarin is teratogenic in early pregnancy; switch to heparin.' },
+          { text: 'Prophylactic LMWH alone', feedback: 'Thrombotic APS in pregnancy needs therapeutic-dose heparin plus aspirin.' },
+          { text: 'Low-dose aspirin plus therapeutic-dose heparin', correct: true, feedback: 'Right: EULAR 2019 for thrombotic APS in pregnancy; ASH 2018 prefers LMWH over UFH.' },
+        ] },
+    ],
+    takeaway: 'Score each 2023 domain by its highest item and add domains; treat arterial APS with warfarin (never a DOAC), and switch to aspirin plus therapeutic heparin for pregnancy.',
+    src: ['vt-aps-2023', 'vt-eular-aps-2019', 'vt-traps-2018', 'vt-isth-la-2020', 'vt-ash-preg-2018'],
+  },
+];
+
+const notConfirmed: string[] = [
+  'Basic definitions and mechanisms (proximal vs distal DVT, the biology of factor V Leiden and the prothrombin variant, antithrombin/protein C/protein S function, type I vs type II deficiency) are standard teaching and were not checked line by line against the cited guidelines.',
+  'Virchow’s triad is stated from standard teaching, not from a checked primary text.',
+  'The Wells DVT items were read in NICE NG158’s reproduction; the Wells 2003 NEJM full text was not opened.',
+  'CHEST 2021 statements (distal DVT, subsegmental PE, superficial thrombosis) were read in the abstract and an AAFP summary, not in the full guideline.',
+  'Caprini item weights come from a 2018 published reproduction (Zhou et al.), not from Caprini’s 2005 original.',
+  'Paroxysmal nocturnal haemoglobinuria, myeloproliferative neoplasms and nephrotic syndrome as acquired thrombophilic states are stated from standard teaching; no primary source was checked for them here.',
+  'Sydney 2006 criteria were read in a table reproduction; the 5-year limit between clinical event and positive test was not confirmed.',
+  'No source read here states whether anticoagulants affect solid-phase aCL and anti-β2GPI ELISAs; the testing-timing tool marks those cells "no interference listed".',
+  'ISTH 2020 lupus anticoagulant guidance was read in abstract and in a 2022 review (Favaloro and Pasalic), not in full text.',
+  'The 2023 ACR/EULAR obstetric week ranges were read in a repository copy and are paraphrased.',
+  'The AHA/ACC 2026 PE guideline was read in abstract and summaries only; the exact C2 versus C3 split and the full category definitions were not confirmed in full text.',
+];
+
+export const DOMAIN: Domain = {
+  sources,
+  topics: [dx, ...tx, ...th],
+  questions: [...dxQ, ...txQ, ...thQ],
+  flashcards: [...dxF, ...txF, ...thF],
+  cases: [...dxC, ...txC, ...thC],
+  notConfirmed,
+};

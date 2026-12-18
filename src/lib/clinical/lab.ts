@@ -239,9 +239,9 @@ export function interpretPattern(p: PatternIn): Dx[] {
     } else add('Normal screen', 9, 'No abnormality and no bleeding history.', 'No further testing; screening tests do not predict surgical bleeding when the bleeding history is negative.');
     return L;
   }
-  if (p.plt === 'low' && p.fib === 'low' && (p.pt === 'up' || p.aptt === 'up')) add('Disseminated intravascular coagulation', 10, 'Low platelets, low fibrinogen and long clotting times together mean consumption.', 'D-dimer, blood smear for schistocytes, ISTH DIC score; repeat every 6-8 h and treat the trigger.');
+  if (p.plt === 'low' && p.fib === 'low' && (p.pt === 'up' || p.aptt === 'up')) add('Disseminated intravascular coagulation', 10, 'Low platelets, low fibrinogen and long clotting times together mean consumption.', 'D-dimer, blood smear for schistocytes, ISTH DIC score; repeat serially and treat the trigger.');
   if (p.pt === 'up' && p.aptt === 'n' && p.tt === 'n') {
-    add('FVII deficiency, or early vitamin K deficiency or VKA', 8, 'FVII has the shortest half-life (about 4-6 h), so it falls first.', 'FVII activity; FII and FX to separate vitamin K deficiency; drug history; repeat after vitamin K.');
+    add('FVII deficiency, or early vitamin K deficiency or VKA', 8, 'FVII has the shortest half-life of the vitamin K-dependent factors, so it falls first.', 'FVII activity; FII and FX to separate vitamin K deficiency; drug history; repeat after vitamin K.');
     add('Early liver disease', 6, 'FVII falls first as synthesis drops.', 'FV (low in liver disease, normal in vitamin K deficiency) and liver tests.');
     add('Anti-Xa DOAC effect (rivaroxaban)', 5, 'PT reagents respond more to rivaroxaban than the aPTT does; a normal PT does not exclude the drug.', 'Time of the last dose; drug-calibrated anti-Xa level.');
   }
@@ -283,6 +283,58 @@ export function interpretPattern(p: PatternIn): Dx[] {
   return L.sort((a, b) => b.score - a.score);
 }
 
+/* ───────────── Specimen checker (teaching model; limits from Magnette 2016 / CLSI H21 via Labcorp) */
+
+export type SpecTest = 'pt' | 'aptt' | 'ufh' | 'fviii';
+export interface SpecIn {
+  fill: number; hct: number; winged: boolean; discard: boolean;
+  line: 'vein' | 'line-discard' | 'line-none'; hemolysis: 'none' | 'mild' | 'gross';
+  hours: number; temp: 'room' | 'fridge'; clot: boolean; test: SpecTest;
+}
+export interface SpecOut { effFill: number; ratio: number; pt: number; aptt: number; reject: boolean; reasons: { tone: 'stop' | 'warn' | 'ok'; text: string }[]; citrateMl: number }
+export const STABILITY_H: Record<SpecTest, number> = { pt: 24, aptt: 4, ufh: 1, fviii: 3 };
+const TEST_NAME: Record<SpecTest, string> = { pt: 'PT/INR', aptt: 'aPTT', ufh: 'aPTT for UFH monitoring', fviii: 'FVIII/FV assay' };
+
+/** Illustrative PT and aPTT (s) from a normal patient (PT 12.5 s, aPTT 30 s) after pre-analytic errors, with accept/reject reasons. */
+export function specimenCheck(x: SpecIn): SpecOut {
+  const reasons: SpecOut['reasons'] = [];
+  const tubingLoss = x.winged && !x.discard ? 12 : 0; // illustrative underfill from tubing air
+  const effFill = clamp(x.fill - tubingLoss, 10, 110);
+  const hct = clamp(x.hct, 15, 80);
+  const ratio = citrateExcess(effFill, hct);
+  let pt = 12.5 * (1 + 0.12 * (ratio - 1));
+  let aptt = 30 * (1 + 0.3 * (ratio - 1));
+  if (tubingLoss) reasons.push({ tone: 'warn', text: 'Winged set without a discard tube: the air in the tubing underfills the first citrate tube. Draw a discard tube first.' });
+  if (effFill < 90) reasons.push({ tone: 'stop', text: `Fill about ${Math.round(effFill)}%: below the 90% minimum. Excess citrate binds the added calcium and prolongs the aPTT more than the PT. Reject and redraw.` });
+  if (hct > 55) reasons.push({ tone: 'stop', text: `Hct ${hct}%: less plasma for the same citrate. Redraw into a tube with ${citrateVolume(hct, 2.7).toFixed(2)} mL citrate per 2.7 mL blood (C = 1.85 x 10^-3 x (100 - Hct) x V).` });
+  if (x.line === 'line-none') { aptt = Math.max(aptt, 120); reasons.push({ tone: 'stop', text: 'Heparinised line without discard: heparin in the tube. Expect a very long aPTT and TT with a normal reptilase time. Redraw by venipuncture.' }); }
+  if (x.line === 'line-discard') reasons.push({ tone: 'warn', text: 'Line draw with a discard of 5 mL or 6 x dead space: acceptable if unavoidable; venipuncture is preferred.' });
+  if (x.clot) reasons.push({ tone: 'stop', text: 'Visible clot: factors are consumed. Reject.' });
+  if (x.hemolysis === 'gross') reasons.push({ tone: 'stop', text: 'Gross hemolysis: effects are variable (PT and D-dimer may rise; aPTT up or down). Reject and redraw.' });
+  if (x.hemolysis === 'mild') reasons.push({ tone: 'warn', text: 'Mild hemolysis: accept or reject according to the assay\'s validated limit.' });
+  const lim = STABILITY_H[x.test];
+  const h = clamp(x.hours, 0, 48);
+  if (h > lim) reasons.push({ tone: 'stop', text: `${TEST_NAME[x.test]} after ${h} h: beyond the ${lim} h limit. ${x.test === 'ufh' ? 'Heparin aPTT samples must be centrifuged within 1 h (citrate).' : 'Redraw.'}` });
+  if (x.test === 'ufh' && h > lim) aptt = aptt * 0.85;
+  if (x.temp === 'fridge') {
+    pt = pt * 0.94;
+    reasons.push({ tone: 'stop', text: 'Refrigerated whole blood: FVII cold activation can shorten the PT, and FVIII and VWF are lost (false hemophilia A or VWD). Keep at room temperature.' });
+  }
+  const reject = reasons.some((r) => r.tone === 'stop');
+  if (!reasons.length) reasons.push({ tone: 'ok', text: 'Tube filled, mixed and processed within limits: accept.' });
+  return { effFill, ratio, pt, aptt, reject, reasons, citrateMl: citrateVolume(hct, 2.7) };
+}
+
+/* ───────────── LA step interpretation (ISTH 2020 three steps) */
+export type Step3 = { screen: boolean; mix: boolean; confirm: boolean };
+export function laSystem(r: LaOut, cut: { screen: number; mix: number; confirm: number }): Step3 & { verdict: 'pos' | 'neg' | 'disc' } {
+  const screen = r.screenR > cut.screen;
+  const mix = r.mixR > cut.mix;
+  const confirm = r.laRatio > cut.confirm;
+  const verdict = !screen ? 'neg' : mix && confirm ? 'pos' : !mix && !confirm ? 'neg' : 'disc';
+  return { screen, mix, confirm, verdict };
+}
+
 /* ───────────── Self-tests (hand-worked) */
 
 export const TESTS: SelfTest[] = [
@@ -299,5 +351,11 @@ export const TESTS: SelfTest[] = [
   ['lab FEU 1000 -> DDU 500', toDdu(1000, 'FEU'), 500, 0],
   ['lab LA ratio (45/30)/(33/30)', laRatios({ screen: 45, mix: 40, confirm: 33, npp: 30, nppConfirm: 30 }).laRatio, 1.3636, 1e-3],
   ['lab citrate excess full tube Hct 45 = 1', citrateExcess(100, 45), 1, 1e-9],
+  ['lab citrate excess 90% fill Hct 45 = 1/0.9', citrateExcess(90, 45), 1.1111, 1e-3],
+  ['lab citrate tube Hct 65 V 2.7 = 0.175 mL', citrateVolume(65, 2.7), 0.17483, 1e-4],
+  ['lab BU RA 40% at 1:8 = 10.575', bethesdaUnits(40, 8), 10.575, 1e-2],
+  ['lab residual at 2 BU neat = 25%', residualFromBu(2, 1), 25, 1e-9],
   ['lab Westgard R-4s on (+2.5,-2.3)', westgard([[0.1, 0.2], [2.5, -2.3]]).includes('R-4s') ? 1 : 0, 1, 0],
+  ['lab Westgard 4-1s on two runs beyond +1 SD', westgard([[1.4, 1.6], [1.3, 1.8]]).includes('4-1s') ? 1 : 0, 1, 0],
+  ['lab INR 26/12.5 ISI 1.3 = 2.591', inr(26, 12.5, 1.3), 2.5911, 1e-3],
 ];
