@@ -9,7 +9,19 @@ import { Card } from '@/components/ui/Card';
 import { Ring } from '@/components/ui/Ring';
 import { TopicIcon } from '@/components/ui/TopicIcon';
 
-const CHANGED: string[] = [];
+const CHANGED: string[] = [
+  'Andexanet is no longer sold in the US (December 2025); 4F-PCC 2000 U is the fallback for factor Xa inhibitor bleeding.',
+  'ISTH 2025 revised the overt DIC score: D-dimer >3x ULN scores 2, >7x scores 3.',
+  'ASH 2026 ITP update: steroids plus rituximab or a thrombopoietin receptor agonist up front; splenectomy waits at least a year.',
+  'Rilzabrutinib was approved for chronic ITP in 2025, and avatrombopag now reaches children from age 1.',
+  'ISTH 2025 TTP update: recombinant ADAMTS13 is preferred for congenital TTP.',
+  'AABB/ICTMG 2025 platelet transfusion thresholds replace the 2015 AABB guideline.',
+  'Fibrinogen concentrate (Fibryga) was approved in 2024 for acquired fibrinogen deficiency with bleeding.',
+  'AHA/ACC 2026 PE guideline introduces new severity categories.',
+  'Hemophilia: Hympavzi got a boxed thromboembolism warning (November 2026), Roctavian was withdrawn (2026), Beqvez was discontinued (2025).',
+  'ASRA 5th edition (2025) updates neuraxial intervals for antithrombotic drugs.',
+  'VWD diagnosis follows the 2021 ASH/ISTH/NHF/WFH cut-offs, and FVL heterozygotes carry about a 4-fold VTE risk, not 50-fold.',
+];
 
 export default function Home() {
   const p = useProgress();
