@@ -14,9 +14,9 @@ const Sources = lazy(() => import('@/pages/Sources'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 
 const OLD: [string, string][] = [
-  ['/asthma', '/learn/asthma-tx'], ['/copd', '/learn/copd-dx'], ['/aco', '/learn/overlap'], ['/pft', '/learn/pft-interp'],
-  ['/flow-loops', '/learn/loops'], ['/differentials', '/learn/mimics'], ['/pharmacology', '/learn/copd-tx'], ['/emergency', '/learn/asthma-attack'],
-  ['/assessment', '/practice'], ['/glossary', '/flashcards'], ['/settings', '/sources'],
+  ['/foundations', '/learn/hemostasis'], ['/factors', '/learn/hemostasis'], ['/testing', '/learn/screening'], ['/mixing', '/learn/mixing'],
+  ['/bleeding', '/learn/bleeding-approach'], ['/vwd', '/learn/vwd'], ['/platelet-function', '/learn/platelet-tests'], ['/thrombosis', '/learn/vte-dx'],
+  ['/anticoagulants', '/learn/anticoagulants'], ['/operations', '/learn/preanalytic'], ['/assessment', '/practice'], ['/settings', '/sources'],
 ];
 
 export default function App() {

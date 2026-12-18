@@ -14,7 +14,7 @@ export default defineConfig({
         name: 'Coagulation Master',
         short_name: 'Coag Master',
         description: 'Hemostasis physiology, coagulation testing, bleeding and clotting disorders and anticoagulant therapy: interactive and checked against primary sources.',
-        theme_color: '#0f766e',
+        theme_color: '#b91c1c',
         background_color: '#0b1220',
         display: 'standalone',
         start_url: '/',
