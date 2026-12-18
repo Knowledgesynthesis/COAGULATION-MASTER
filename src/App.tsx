@@ -1,43 +1,48 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
-import Layout from './components/Layout'
-import Home from './pages/Home'
-import Foundations from './pages/Foundations'
-import Testing from './pages/Testing'
-import Mixing from './pages/Mixing'
-import Factors from './pages/Factors'
-import VWD from './pages/VWD'
-import Bleeding from './pages/Bleeding'
-import PlateletFunction from './pages/PlateletFunction'
-import Thrombosis from './pages/Thrombosis'
-import Anticoagulants from './pages/Anticoagulants'
-import Operations from './pages/Operations'
-import Cases from './pages/Cases'
-import Assessment from './pages/Assessment'
-import Settings from './pages/Settings'
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Shell } from '@/components/layout/Shell';
+import Home from '@/pages/Home';
 
-function App() {
+const Learn = lazy(() => import('@/pages/Learn'));
+const LearnTopic = lazy(() => import('@/pages/LearnTopic'));
+const Cases = lazy(() => import('@/pages/Cases'));
+const CasePage = lazy(() => import('@/pages/CasePage'));
+const Practice = lazy(() => import('@/pages/Practice'));
+const Flashcards = lazy(() => import('@/pages/Flashcards'));
+const Formulas = lazy(() => import('@/pages/Formulas'));
+const Sources = lazy(() => import('@/pages/Sources'));
+const NotFound = lazy(() => import('@/pages/NotFound'));
+
+const OLD: [string, string][] = [
+  ['/foundations', '/learn/hemostasis'], ['/factors', '/learn/hemostasis'], ['/testing', '/learn/screening'], ['/mixing', '/learn/mixing'],
+  ['/bleeding', '/learn/bleeding-approach'], ['/vwd', '/learn/vwd'], ['/platelet-function', '/learn/platelet-tests'], ['/thrombosis', '/learn/vte-dx'],
+  ['/anticoagulants', '/learn/anticoagulants'], ['/operations', '/learn/preanalytic'], ['/assessment', '/practice'], ['/settings', '/sources'],
+];
+
+export default function App() {
   return (
-    <Router>
-      <Layout>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/foundations" element={<Foundations />} />
-          <Route path="/testing" element={<Testing />} />
-          <Route path="/mixing" element={<Mixing />} />
-          <Route path="/factors" element={<Factors />} />
-          <Route path="/vwd" element={<VWD />} />
-          <Route path="/bleeding" element={<Bleeding />} />
-          <Route path="/platelet-function" element={<PlateletFunction />} />
-          <Route path="/thrombosis" element={<Thrombosis />} />
-          <Route path="/anticoagulants" element={<Anticoagulants />} />
-          <Route path="/operations" element={<Operations />} />
-          <Route path="/cases" element={<Cases />} />
-          <Route path="/assessment" element={<Assessment />} />
-          <Route path="/settings" element={<Settings />} />
-        </Routes>
-      </Layout>
-    </Router>
-  )
+    <BrowserRouter>
+      <Shell>
+        <Suspense fallback={<div className="py-20 text-center text-muted-foreground">Loading…</div>}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/learn" element={<Learn />} />
+            <Route path="/learn/:id" element={<LearnTopic />} />
+            <Route path="/cases" element={<Cases />} />
+            <Route path="/cases/:id" element={<CasePage />} />
+            <Route path="/practice" element={<Practice />} />
+            <Route path="/flashcards" element={<Flashcards />} />
+            <Route path="/formulas" element={<Formulas />} />
+            <Route path="/sources" element={<Sources />} />
+            {/* links from the first version of the app */}
+            {OLD.flatMap(([from, to]) => [
+              <Route key={from} path={from} element={<Navigate to={to} replace />} />,
+              <Route key={from + '/*'} path={from + '/*'} element={<Navigate to={to} replace />} />,
+            ])}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
+      </Shell>
+    </BrowserRouter>
+  );
 }
-
-export default App
